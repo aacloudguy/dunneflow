@@ -126,8 +126,7 @@ step_stage() {
     [ -f "$ROOT/packaging/linux/dunneflow.desktop.in" ] || die \
         "packaging/linux/dunneflow.desktop.in is missing — nothing to stage"
     [ -d "$ROOT/packaging/icon/hicolor" ] || die "no icons — build them first:
-  uv run --with pillow python packaging/icon/build_supplied_icon.py \\
-      packaging/icon/rabbit-head.png"
+  python3 packaging/icon/render_svg_icon.py   (needs rsvg-convert: librsvg2-bin)"
 
     rm -rf "$share"
     mkdir -p "$share/icons"
@@ -214,8 +213,7 @@ data having moved, or not being bundled at all."
     local n; n="$(find "$staged/icons/hicolor" -name 'dunneflow.png' 2>/dev/null | wc -l)"
     echo "   $n sizes staged"
     [ "$n" -gt 0 ] || die "no icons staged — build them, then stage:
-  uv run --with pillow python packaging/icon/build_supplied_icon.py \\
-      packaging/icon/rabbit-head.png
+  python3 packaging/icon/render_svg_icon.py   (needs rsvg-convert: librsvg2-bin)
   ./packaging/release-linux.sh stage"
 }
 

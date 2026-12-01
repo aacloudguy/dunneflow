@@ -179,6 +179,16 @@ it needs no frozen branch. Destination
 `dunneflow/…`, per `resource_root()`. `packaging/dunneflow_app.py` defaults a bare argv to
 `serve` — the **application's** decision, not the CLI's, which keeps its usage message.
 
+**The icon has one master**, `packaging/icon/dunneflow-rabbit.svg`: Tom's rabbit traced to
+curves, in cream and brown, on the DunneCorp navy tile (`ui.md` §1, from 2026-12-01), with its outer outline
+lightened to #2B4F86 so it does not vanish into the navy. `render_svg_icon.py` renders every
+shipped file from it with `rsvg-convert` — `dunneflow.icns` (packed by `iconutil`),
+`dunneflow.ico` and `hicolor/` — and refuses unless every PNG is the size its name says, the
+`.icns` unpacks to a 1024 px image, and what it installed is byte for byte what it rendered.
+`--check` renders and compares without writing. **Edit the SVG, never a PNG.**
+`build_supplied_icon.py` and `rabbit-head.png` are the raster path before it, kept as the
+record, and running that script would put the old mark back.
+
 ### Windows
 
 ```powershell
@@ -212,10 +222,11 @@ The names differ by more than case because **NTFS is case-insensitive**: `DunneF
 error anywhere. `tests/test_frozen.py` asserts that, and that nothing in `release.ps1`
 reaches a network.
 
-The icon is `packaging/icon/dunneflow.ico`, written from the **same composed canvas** as the
-`.icns` by `build_supplied_icon.py` — Pillow writes it and runs anywhere, where `iconutil` is
-macOS's alone, so off a Mac the `.icns` is left untouched and the script says so. Its ladder
-is its own: Explorer's medium-icons view is **48px**, which nothing in the macOS ladder is.
+The icon is `packaging/icon/dunneflow.ico`, rendered from the **same SVG master** as the
+`.icns` by `render_svg_icon.py` — `rsvg-convert` draws each size and the standard library
+packs them, so it runs anywhere `rsvg-convert` does, where `iconutil` is macOS's alone and off
+a Mac the `.icns` is left untouched and the script says so. Its ladder is its own: Explorer's
+medium-icons view is **48px**, which nothing in the macOS ladder is.
 
 Measured 2026-09-15 on Windows 11, Python 3.12.4: **33.7 MB** built, a **16.6 MB** zip, both
 executables 3.1 MB, and `extractor 9:d6179cee25581502` stamped by the binary and computed by
@@ -256,8 +267,9 @@ to the two freedesktop trees. `tests/test_frozen.py` asserts no install target l
 `platform_output_root()`. **Nothing needs root**, which is what keeps all of it inside one
 reader's home.
 
-The icon is `packaging/icon/hicolor/` — ten PNGs at the freedesktop sizes, written from the
-**same composed canvas** as the `.icns` and the `.ico`. Never from `dunneflow.svg` beside it:
+The icon is `packaging/icon/hicolor/` — ten PNGs at the freedesktop sizes, rendered from the
+**same SVG master** as the `.icns` and the `.ico`, `dunneflow-rabbit.svg`. Never from
+`dunneflow.svg` beside it:
 that is `build_icon.py`'s geometric candidate, which was not the one chosen, and shipping it as
 `scalable/` would put a different mark on Linux than the one in the Dock. Its ladder is its own
 — 22 and 96 are hicolor's and are in neither of the others. **An ELF carries no icon at all**,

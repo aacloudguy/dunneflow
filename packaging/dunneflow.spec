@@ -132,8 +132,9 @@ _LINUX = sys.platform.startswith("linux")
 # the generic bundle icon and nothing anywhere would say so (rule 49). A build asked for an
 # icon that is not there should fail while somebody is watching it.
 #
-# One container per platform, out of one drawing -- `build_supplied_icon.py` writes them all
-# from the same composed canvas, so this is a choice of file and never a second icon.
+# One container per platform, out of one drawing -- `render_svg_icon.py` writes them all
+# from the one SVG master, `dunneflow-rabbit.svg`, so this is a choice of file and never a
+# second icon.
 #
 # **Linux is `None`, and that is the whole answer rather than a gap.** An ELF executable
 # carries no icon: what a reader sees in the menu is the PNG named by the `.desktop` entry,
@@ -145,8 +146,7 @@ ICON = None if _LINUX else ROOT / "packaging" / "icon" / (
 if ICON is not None and not ICON.exists():
     raise SystemExit(
         f"{ICON} is not there — build it first:\n"
-        f"  uv run --with pillow python packaging/icon/build_supplied_icon.py "
-        f"packaging/icon/rabbit-head.png")
+        f"  python3 packaging/icon/render_svg_icon.py")
 
 
 def _target_arch() -> str | None:

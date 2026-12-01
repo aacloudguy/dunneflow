@@ -77,7 +77,7 @@ function Invoke-Build {
     $ico = Join-Path $Root 'packaging\icon\dunneflow.ico'
     if (-not (Test-Path $ico)) {
         Die ("$ico is not there. Build it first:`n" +
-             '  uv run --with pillow python packaging/icon/build_supplied_icon.py packaging/icon/rabbit-head.png')
+             '  python3 packaging/icon/render_svg_icon.py   (on a Mac, or anywhere with rsvg-convert)')
     }
     # **A running DunneFlow is asked about first, and named.** Windows will not let an open
     # file be replaced, so PyInstaller's cleanup fails on whichever DLL the running process

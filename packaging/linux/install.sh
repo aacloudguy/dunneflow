@@ -104,7 +104,7 @@ A build stages it there; if you are running this from a checkout, build first:
     echo "   $DESKTOP"
 
     # The icon theme, copied in the layout it is already staged in, so this step has no
-    # opinion about where an icon goes (rule 51 — `build_supplied_icon.py` decided that).
+    # opinion about where an icon goes (rule 51 — `render_svg_icon.py` decided that).
     local src="$APP/share/icons/hicolor" n=0 rel
     while IFS= read -r png; do
         rel="${png#"$src"/}"

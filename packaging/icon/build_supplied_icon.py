@@ -1,5 +1,12 @@
 """Condition a supplied drawing into DunneFlow's `.icns`, under the same canvas rules.
 
+**This no longer makes what ships.** From 2026-12-01 every shipped icon is rendered by
+`render_svg_icon.py` from `dunneflow-rabbit.svg`: the same rabbit, traced to curves and set on
+the DunneCorp navy tile (`ui.md` §1), because on sky blue its edge measured 1.8:1 at 32 px,
+the weakest in the family. This script and `rabbit-head.png` are kept as the record of the
+path before that one, and running it would overwrite the shipped containers with the old
+mark -- so do not, unless that is the point. Everything below describes the icon as it was.
+
 **This is a conditioner, not a generator**, and the distinction is the point.
 `build_icon.py` beside it draws the hare as geometry so that a number can change and the
 whole ladder re-render; this takes a picture somebody made and does the four things an
@@ -26,12 +33,12 @@ the claim, and prints it beside the geometric icon's for the same ground.
 
 Run it: `uv run --with pillow python packaging/icon/build_supplied_icon.py <source.jpg>`
 
-**The icon the application ships** is `dunneflow.icns`, made from `rabbit-head.png` beside
-it -- Tom's rabbit head at 800x528, which replaced a 266px crop of the same subject. Head-only
-rather than the whole leaping animal, and that was settled by looking: it is the only framing
-that still reads as a rabbit at 32px and at 16px, where the full-body drawing is a smudge.
-Both the drawing and the `.icns` are committed, and regenerating from the one gives the other
-byte for byte:
+**The icon the application shipped until 2026-12-01** was `dunneflow.icns`, made from
+`rabbit-head.png` beside it -- Tom's rabbit head at 800x528, which replaced a 266px crop of the
+same subject. Head-only rather than the whole leaping animal, and that was settled by looking:
+it is the only framing that still reads as a rabbit at 32px and at 16px, where the full-body
+drawing is a smudge. Both the drawing and the `.icns` were committed, and regenerating from the
+one gave the other byte for byte:
 
     uv run --with pillow python packaging/icon/build_supplied_icon.py packaging/icon/rabbit-head.png
 

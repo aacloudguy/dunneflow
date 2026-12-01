@@ -41,9 +41,10 @@ packaging/icon/head_*.png
 packaging/icon/comparison.png
 packaging/icon/three_way.png
 packaging/icon/*.iconset/
-# The `.icns` is deliberately NOT ignored. It is a build *input* now -- the spec refuses to
-# build without it (rule 49) -- and unlike the ladder it cannot be regenerated from anything
-# in this repository unless the drawing it came from is here too.
+# The `.icns`, the `.ico` and `hicolor/` are deliberately NOT ignored. They are build *inputs*
+# -- the spec refuses to build without them (rule 49) -- and installing must not need a
+# renderer. `render_svg_icon.py` regenerates all of them from `dunneflow-rabbit.svg`, and
+# `--check` says whether the committed ones are still that render.
 
 # Claude Code's per-person instructions file: a contributor's own arrangements, never the
 # project's. `CLAUDE.md` is the shared one.

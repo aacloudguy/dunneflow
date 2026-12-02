@@ -234,6 +234,24 @@ it, design rule 8 gives every node one of `ANALYZED`, `KNOWN_INTERFACE` and `OPA
 only `OPAQUE` exists in `src/`. *Settled by* the two entries, and a decision on rule 8:
 build the status, or say in the rule what was built.
 
+**65. The navy-tile icon is rendered and not yet seen, measured or finished.** The
+cream-and-brown rabbit on the DunneCorp navy tile replaced the raster pink rabbit on sky blue on
+2026-12-01 (`packaging/icon/render_svg_icon.py`; the master is in the standards folder,
+`dunnecorp-standards/app-icons/dunneflow/`). Four things were left, each for a stated reason:
+- **No built `.app` has been looked at.** The `.icns` was unpacked and its 1024, 32 and 16 px
+  images viewed, but the Dock, Finder, Explorer and a Linux panel were not.
+- **The brown scheme with the light #2B4F86 outline has not been measured on navy.** The
+  standards record measured brown only with the dark outline (2.1:1 at 32 px against 2.8 for
+  pink), and at 16 px the rabbit is a smudge in the tile's corner: the 100 px margin leaves a
+  tile about 13 px wide.
+- **The iOS and Android variants are not made**, because they need hand-drawn monochrome
+  layers that no script can derive (`ui.md` §1 requires them).
+- **A few hair-thin white whisker tips were lost in the trace.**
+
+*Settled by* a frozen build seen in each platform's own shell, an edge measurement of this
+variant at 16 and 32 px, and the monochrome drawing; the whiskers by retracing or drawing them in
+the master.
+
 ## Stated residues — known, bounded, and not defects
 
 These are not tasks. They are places where the honest answer is a limitation, recorded so

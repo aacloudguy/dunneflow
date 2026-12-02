@@ -185,7 +185,11 @@ lightened to #2B4F86 so it does not vanish into the navy. `render_svg_icon.py` r
 shipped file from it with `rsvg-convert` — `dunneflow.icns` (packed by `iconutil`),
 `dunneflow.ico` and `hicolor/` — and refuses unless every PNG is the size its name says, the
 `.icns` unpacks to a 1024 px image, and what it installed is byte for byte what it rendered.
-`--check` renders and compares without writing. **Edit the SVG, never a PNG.**
+`--check` renders and compares without writing. **Edit the SVG, never a PNG** — and from
+2026-12-01 the SVG to edit is the one in the DunneCorp standards folder,
+`dunnecorp-standards/app-icons/dunneflow/`, with the lessons learned beside it. The copy here
+is the build's input: `--master` takes the standards copy in (and with `--check` refuses when
+they differ), and `--export` writes what was rendered back beside it.
 `build_supplied_icon.py` and `rabbit-head.png` are the raster path before it, kept as the
 record, and running that script would put the old mark back.
 

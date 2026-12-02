@@ -3,8 +3,9 @@
      navy tile shared with DunneLens and DunneNote (DunneCorp ui.md §1): back lifted 24 units, outer outline lightened to
      #2B4F86, cream-and-brown scheme (fawn #A27E58 on the back to cream #F1E3C6 on the cheek). Built 2026-12-01 from the
      standards evidence as dunneflow-base-2026-12-01.svg with the brown scheme's four fills, which equals bback24.svg with
-     the outer outline lightened. packaging/icon/render_svg_icon.py writes every shipped icon from this file, so edit
-     this and never a PNG. paths=paths-back24.json raise=0 scale=1.0 outer=#2B4F86 scheme=brown -->
+     the outer outline lightened. The master lives in dunnecorp-standards/app-icons/dunneflow/; the DunneFlow repo keeps
+     a copy at packaging/icon/, and packaging/icon/render_svg_icon.py writes every shipped icon from it. Edit the
+     standards copy, take it in with the script's master option, and never edit a PNG. paths=paths-back24.json raise=0 scale=1.0 outer=#2B4F86 scheme=brown -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12233D"/><stop offset="1" stop-color="#060E1C"/></linearGradient>

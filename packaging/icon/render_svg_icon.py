@@ -11,10 +11,22 @@ navy or it vanishes into it. **Edit the SVG and run this; never edit a PNG, the 
 `build_supplied_icon.py` and `rabbit-head.png` are kept as the record of the path before this
 one -- the raster rabbit on sky blue -- and no longer make anything that ships.
 
+**The master lives in the DunneCorp standards folder**, from 2026-12-01 at the owner's request:
+`dunnecorp-standards/app-icons/dunneflow/dunneflow-rabbit.svg`, beside the lessons learned
+making it. The copy here is this script's input and the build's, so a checkout renders without
+the standards folder; `--master` takes the standards copy in, and with `--check` refuses when
+the two differ. `--export` writes the rendered set back beside the master, so the standards
+folder holds what ships as well as what it is drawn from. That folder is not in this
+repository and its path is not either, because a tracked file never names a disk.
+
 Run it (macOS, or anywhere with `rsvg-convert`; `brew install librsvg`):
 
     python3 packaging/icon/render_svg_icon.py           # render and install
     python3 packaging/icon/render_svg_icon.py --check   # render, compare, write nothing
+
+    # after editing the master in the standards folder:
+    S=<standards folder>/app-icons/dunneflow
+    python3 packaging/icon/render_svg_icon.py --master "$S/dunneflow-rabbit.svg" --export "$S"
 
 **One renderer, every size rendered from the vector.** `rsvg-convert` draws each PNG at its own
 size from the SVG rather than shrinking a 1024 raster, so nothing here depends on Pillow and
@@ -200,12 +212,52 @@ def build(stage: Path, mac: bool) -> dict[str, bytes]:
     return files
 
 
+def install(files: dict[str, bytes], root: Path) -> str | None:
+    """Write `files` under `root`, then guard 3: read each back and compare, byte for byte.
+
+    Returns the first file that does not match, or None.
+    """
+    for rel, data in sorted(files.items()):
+        dest = root / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+    for rel, data in sorted(files.items()):
+        if (root / rel).read_bytes() != data:
+            return rel
+    return None
+
+
+def stale_against(files: dict[str, bytes], root: Path) -> list[str]:
+    return [rel for rel, data in sorted(files.items())
+            if not (root / rel).exists() or (root / rel).read_bytes() != data]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Render every shipped DunneFlow icon from the one SVG master.")
     parser.add_argument("--check", action="store_true",
                         help="render and compare with the committed files; write nothing")
+    parser.add_argument("--master", type=Path, metavar="SVG",
+                        help="the master in the DunneCorp standards folder; taken into "
+                             "this directory first, or with --check required to equal it")
+    parser.add_argument("--export", type=Path, metavar="DIR",
+                        help="also write the master, a 1024 px preview and every rendered "
+                             "file under DIR, guarded the same way")
     args = parser.parse_args()
+
+    if args.master is not None:
+        source = args.master.expanduser().resolve()
+        if not source.is_file():
+            print(f"error: {source} is not a file")
+            return 2
+        if source.read_bytes() != MASTER.read_bytes():
+            if args.check:
+                print(f"differs     {MASTER.name} is not the master at {source}")
+                return 1
+            shutil.copyfile(source, MASTER)
+            print(f"took        {MASTER.name} from {source}")
+        else:
+            print(f"master      {MASTER.name} equals {source}")
 
     version = renderer_version()
     mac = sys.platform == "darwin"
@@ -220,8 +272,7 @@ def main() -> int:
             return 1
 
         if args.check:
-            stale = [rel for rel, data in sorted(files.items())
-                     if not (HERE / rel).exists() or (HERE / rel).read_bytes() != data]
+            stale = stale_against(files, HERE)
             for rel in stale:
                 print(f"differs     {rel}")
             if stale:
@@ -230,17 +281,23 @@ def main() -> int:
                 return 1
             print(f"all {len(files)} committed files are this render")
         else:
-            for rel, data in sorted(files.items()):
-                dest = HERE / rel
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_bytes(data)
-            # Guard 3: what is installed is what was rendered, byte for byte.
-            for rel, data in files.items():
-                if (HERE / rel).read_bytes() != data:
-                    print(f"guard failed: {rel} on disk is not this run's render")
-                    return 1
+            bad = install(files, HERE)
+            if bad is not None:
+                print(f"guard failed: {bad} on disk is not this run's render")
+                return 1
             for rel, data in sorted(files.items()):
                 print(f"wrote       {rel}  ({len(data):,} bytes)")
+
+        if args.export is not None:
+            out = args.export.expanduser().resolve()
+            exported = {f"rendered/{rel}": data for rel, data in files.items()}
+            exported[MASTER.name] = MASTER.read_bytes()
+            exported[f"{NAME}-1024.png"] = render(1024, Path(tmp) / "preview.png")
+            bad = install(exported, out)
+            if bad is not None:
+                print(f"guard failed: {out / bad} is not this run's render")
+                return 1
+            print(f"exported    {len(exported)} files under {out}")
 
     if not mac:
         print(f"\n{NAME}.icns left untouched — `iconutil` is macOS's, and this is "

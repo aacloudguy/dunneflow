@@ -282,7 +282,13 @@ const Prose = (function () {
            has is how the nav and the anchors come to disagree (rule 51). */
         const i = tokens.indexOf(t);
         const inline = tokens[i + 1];
-        t.attrSet("id", slug(inline && inline.content, seen));
+        /* **Prefixed, because an id is the page's namespace and a heading is somebody
+           else's text.** Bare, a document with a heading called "Inspector" put a second
+           `id="inspector"` in front of the real pane, and the shell then drew the
+           inspector into the heading; one called `__gv` became `window.__gv`, which is
+           where the diagram looks for its engine. No id of the application's begins
+           `doc-`, and `docanchor` in `shell.js` looks a heading up by the same prefix. */
+        t.attrSet("id", "doc-" + slug(inline && inline.content, seen));
       }
       if (t.type !== "inline" || !t.children) continue;
 

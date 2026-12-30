@@ -995,10 +995,12 @@ class Store:
         with the sidecar files present, with them removed, and with the containing
         directory made read-only -- all 4,823 routines read in every case.
 
-        The residue, because it is not nothing: SQLite refuses the *writes*, not every
-        statement. `PRAGMA writable_schema=ON` is accepted here and does nothing, and
-        `ATTACH` is accepted and reaches a database that is not this one -- which is why
-        `mcp/tools.py` classifies a statement as well, rather than trusting this alone.
+        The residue, because it is not nothing: SQLite refuses the *writes to this file*,
+        not every statement. `ATTACH` is accepted and reaches a database that is not this
+        one, and the connection's own `temp` schema stays writable -- `PRAGMA
+        writable_schema=ON` and one insert put a temporary view in front of a real table.
+        Which is why `mcp/tools.py` classifies a statement and sets an authoriser as well,
+        rather than trusting this alone.
         """
         self.path = Path(path)
         self.writable = writable

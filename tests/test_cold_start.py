@@ -539,6 +539,34 @@ def test_a_post_that_did_not_come_from_the_page_does_nothing(cold, headers):
     assert json.loads(listing)["root"] == str(root)
 
 
+@pytest.mark.parametrize("site", ["cross-site", "same-site"])
+def test_a_read_another_site_s_page_caused_is_refused(cold, site):
+    """A foreign page cannot read an answer from here, but it can cause one and time it, and
+    `/api/search` is over the program's source. Every other port on this machine is the
+    same *site* as this one, so `same-site` is no friendlier than `cross-site`."""
+    url, _, _ = cold
+    for route in ("/api/programs", "/static/shell.js"):
+        status, body, _ = _ask(url + route, headers={
+            "Sec-Fetch-Site": site, "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "image"})
+        assert status == 403 and "alpha" not in body, route
+    status, _, _ = _ask(url + "/api/programs", headers={
+        "Sec-Fetch-Site": site, "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"})
+    assert status == 403, "a navigation is let through to the page, never to a route"
+
+
+def test_a_link_to_the_page_and_the_page_s_own_reads_still_work(cold):
+    url, _, _ = cold
+    status, _, _ = _ask(url + "/", headers={
+        "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Dest": "document"})
+    assert status == 200, "following a link to the dashboard from another page"
+    for site in ("same-origin", "none"):
+        status, body, _ = _ask(url + "/api/programs", headers={"Sec-Fetch-Site": site})
+        assert status == 200 and "alpha" in body, site
+    status, _, _ = _ask(url + "/api/programs")
+    assert status == 200, "no header at all is curl, a test, or the second launch's probe"
+
+
 def test_the_page_s_own_post_is_still_heard(cold):
     url, _, _ = cold
     port = url.rsplit(":", 1)[1]

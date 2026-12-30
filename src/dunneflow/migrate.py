@@ -55,6 +55,14 @@ from pathlib import Path
 from . import revisions
 from .schema import stored_path
 
+
+def _ro(path: Path) -> str:
+    """`store.read_only_uri`, asked for late because `store` imports this module. Spelt by
+    hand here, a `?`, `#` or `%` in a directory name ended the path early and took
+    `mode=ro` with it."""
+    from .store import read_only_uri
+    return read_only_uri(path)
+
 # The marker. Present means "the paths in this store are relative to the tree it was read
 # from"; absent means a store written before that was true. Deliberately **not** the
 # schema version: bumping that discards the graph, which is the outcome this whole module
@@ -373,7 +381,7 @@ def recorded_roots(out_dir: Path) -> dict[str, str]:
     roots: dict[str, str] = {}
     for g in revisions.known(out_dir, revisions.GRAPH):
         rev = revisions.revision_of(g)
-        conn = sqlite3.connect(f"file:{g}?mode=ro", uri=True)
+        conn = sqlite3.connect(_ro(g), uri=True)
         try:
             root = _meta(conn, "source_root")
         finally:
@@ -382,7 +390,7 @@ def recorded_roots(out_dir: Path) -> dict[str, str]:
             roots[rev] = root
     legacy = out_dir / f"{revisions.GRAPH}.db"
     if legacy.exists():
-        conn = sqlite3.connect(f"file:{legacy}?mode=ro", uri=True)
+        conn = sqlite3.connect(_ro(legacy), uri=True)
         try:
             rev, root = _meta(conn, "revision"), _meta(conn, "source_root")
         finally:
@@ -425,7 +433,7 @@ def migrate_program(out_dir: Path) -> Report:
     if legacy_docs.exists():
         docs.append(legacy_docs)
     for d in docs:
-        conn = sqlite3.connect(f"file:{d}?mode=ro", uri=True)
+        conn = sqlite3.connect(_ro(d), uri=True)
         try:
             docs_root = _meta(conn, "docs_root")
         finally:

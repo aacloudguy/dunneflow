@@ -70,6 +70,7 @@ from .store import (
     Store,
     UnfinishedMapError,
     facts_held,
+    read_only_uri,
     unfinished_sentence,
 )
 from .walk import (
@@ -906,7 +907,17 @@ def _analyze(args: argparse.Namespace, run: list[runstate.RunState]) -> int:
         if refused:
             return 2
 
+    # **A program's directory holds the program**: its source and documents in full, in the
+    # sidecars. Made with the process's umask it was `drwxr-xr-x` with every store in it
+    # `-rw-r--r--`, so on a machine with more than one account a map of a tree nobody else
+    # could read was a copy anybody could. A directory this run makes is the reader's
+    # alone; one that was already there keeps whatever its owner gave it. Windows has no
+    # such bits and the call does nothing there.
+    fresh = not out_dir.exists()
     out_dir.mkdir(parents=True, exist_ok=True)
+    if fresh:
+        with contextlib.suppress(OSError):
+            out_dir.chmod(0o700)
     source: SourceStore | None = None
     if not args.no_source:
         source = SourceStore(out_dir / "source.db")
@@ -1949,7 +1960,7 @@ def _analysed_at(graph_db: Path | None) -> str:
     if graph_db is None or not graph_db.exists():
         return ""
     try:
-        conn = sqlite3.connect(f"file:{graph_db}?mode=ro", uri=True)
+        conn = sqlite3.connect(read_only_uri(graph_db), uri=True)
         row = conn.execute("SELECT value FROM meta WHERE key = 'analysed_at'").fetchone()
         conn.close()
     except sqlite3.Error:
@@ -1979,10 +1990,8 @@ def cmd_query(args: argparse.Namespace) -> int:
         # docs.documents"` emptied the document store while the same statement against
         # the graph was refused (tried 2026-11-12). The store's connection is opened with
         # `uri=True`, so the attachment can carry `mode=ro` exactly as the store does.
-        from urllib.parse import quote
         store.conn.execute(
-            "ATTACH DATABASE ? AS docs",
-            (f"file:{quote(str(docs_path.resolve()))}?mode=ro",))
+            "ATTACH DATABASE ? AS docs", (read_only_uri(docs_path.resolve()),))
     try:
         rows = store.query(args.sql)
     except Exception as exc:

@@ -30,13 +30,22 @@ not, and how to report a problem. `ARCHITECTURE.md` says how each surface works;
   is counted in the summary.
 - **The dashboard answers this machine's reader only.** It binds loopback, refuses a
   request whose `Host` is not its own address and port, and refuses a `POST` that did not
-  come from its own page. Every response carries a content security policy that loads
+  come from its own page. A read that another site's page caused is refused too, so it
+  cannot be timed. Every response carries a content security policy that loads
   script from the server alone, and forbids framing.
 - **A program's text is shown as text.** Everything from the tree is escaped before it
   reaches the page, Markdown is rendered with raw HTML off and images never fetched.
 - **A read does not write.** Read commands open stores `mode=ro`; `mcp`'s `query`
-  classifies the statement as well, counts rows without holding them, and stops a statement
-  after twenty seconds. `mcp`'s `open` takes a program name from the listing, never a path.
+  classifies the statement as well, lets SQLite authorise nothing but reading, counts rows
+  without holding them, bounds an answer in bytes, and stops a statement after twenty
+  seconds. `mcp`'s `open` takes a program name from the listing, never a path, and its
+  `analyze` refuses a tree over the size bound unless the call says the reader agreed.
+- **A link cannot retype a file.** A symbolic link inside the tree is read only when its
+  target has the suffix the link has, and never when the target is under `.git`.
+- **A program's directory is its owner's.** `analyze` makes it readable by the account
+  that ran it and nobody else. One that already existed keeps the permissions it had.
+- **Stop signals only a run it has seen running.** A run found by its `analysis.json` is
+  signalled only after that file's heartbeat has been seen to move.
 
 ## What is not defended
 
@@ -44,7 +53,19 @@ not, and how to report a problem. `ARCHITECTURE.md` says how each surface works;
   a project extends, is read by that language's own compiler, which follows links as it
   always does. What is stored from outside the tree is a name, not the file.
 - **`dunneflow query --sql`.** It is the reader's own escape hatch on their own maps. The
-  stores are read-only, and a statement may still `ATTACH` another database.
+  stores are read-only, and a statement may still `ATTACH` another database, creating the
+  file if it is not there, or copy the map somewhere with `VACUUM INTO`.
+- **Other accounts on this machine.** The dashboard asks for no password: any program
+  that can reach `127.0.0.1` on its port, under any account, can read what it serves and
+  start an analysis as the reader. Do not run it on a machine you share with people you
+  would not show the program to.
+- **A map somebody else made.** Besides being their database, its numbers are shown as
+  numbers: a crafted map can put markup on the page, though not script. A search by
+  regular expression is not bounded in time, in the dashboard or through `mcp`.
+- **The documentation root.** A tree with no manifest of its own takes the nearest
+  directory above it that has one as its package root, and documents are read from there.
+  A stray `package.json` in a home directory makes that the home directory. `analyze`
+  prints the root it chose; `--docs` or `--part-of` names one.
 - **A rendered `.md` map in a Markdown viewer.** The map quotes the program. What a viewer
   does with raw HTML inside a quotation is the viewer's.
 - **Resource exhaustion by a very large tree.** `analyze` refuses a tree over 20,000 files

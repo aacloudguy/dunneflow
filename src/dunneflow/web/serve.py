@@ -1388,8 +1388,16 @@ class _Live:
             other = runstate.running_under(revisions.programs_under(self.out_root))
             if other is None:
                 return False, "no analysis is running"
+            # **A pid read out of a file is not signalled on the file's say-so.** The
+            # record has to be seen moving first (`runstate.beating`): a directory handed
+            # over with an `analysis.json` naming some other live process must not turn
+            # Stop into a way of killing it.
+            pid = int(other.get("pid") or 0)
+            if not runstate.beating(Path(str(other.get("dir") or "")), pid):
+                return False, (f"{other.get('program', '')}: its record is not being kept "
+                               "up by a running analysis, so nothing was signalled")
             # Outside the lock for the reason given below: up to six seconds of waiting.
-            said = analysis.stop_pid(int(other.get("pid") or 0))
+            said = analysis.stop_pid(pid)
             return True, f"{other.get('program', '')}: {said}"
         with self.analysis_lock:
             if not self.analysis_running():
@@ -1495,7 +1503,7 @@ class _Live:
         body = runstate.running_under(revisions.programs_under(self.out_root))
         if body is None:
             return None
-        self.terminal_dir = self.out_root.resolve() / str(body.get("program") or "")
+        self.terminal_dir = Path(str(body["dir"]))
         return runstate.as_progress(body)
 
     def note(self, **fields: Any) -> None:
@@ -3953,6 +3961,16 @@ class _Handler(BaseHTTPRequestHandler):
     # page -- no foreign `Origin`, no cross-site `Sec-Fetch-Site`, and the `X-DunneFlow`
     # header, which a cross-origin page cannot send without a preflight this server never
     # answers.
+    #
+    # **And a `GET` that another site's page caused is refused too, unless it is somebody
+    # following a link to the page itself** (2026-12-30). A foreign page cannot *read* an
+    # answer from here -- no CORS header is ever sent -- but it can *cause* one and time it:
+    # `/api/search?q=…` runs over the program's source, and how long it takes says whether
+    # the words are there. `Sec-Fetch-Site` is the browser's own statement of who asked, and
+    # a page cannot forge it; `same-site` is refused with `cross-site` because every other
+    # port on this machine is the same site as this one. A request with no such header is
+    # not a browser's -- `curl`, a test, `already_serving` -- and has nothing to leak to.
+    PAGES = frozenset({"/", "/index.html", "/start"})
 
     MAX_BODY = 1 << 20
 
@@ -3963,17 +3981,27 @@ class _Handler(BaseHTTPRequestHandler):
     def _refuse(self, why: str) -> None:
         self.send_error(403, "refused", why)
 
-    def _may_ask(self, *, acting: bool) -> bool:
+    def _may_ask(self, *, acting: bool, raw: str = "") -> bool:
         host = (self.headers.get("Host") or "").strip().lower()
         if host not in self._own_hosts():
             self._refuse(
                 "This server answers only as 127.0.0.1 or localhost on its own port, and "
                 "this request named another host. Open the address `dunneflow serve` printed.")
             return False
-        if not acting:
-            return True
-        origin = (self.headers.get("Origin") or "").strip().lower()
         site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if not acting:
+            if site not in ("cross-site", "same-site"):
+                return True
+            mode = (self.headers.get("Sec-Fetch-Mode") or "").strip().lower()
+            dest = (self.headers.get("Sec-Fetch-Dest") or "").strip().lower()
+            if raw in self.PAGES and mode == "navigate" and dest == "document":
+                return True
+            self._refuse(
+                "This was asked for by a page on another site, and only the DunneFlow "
+                "page itself may be opened from one. Open the address `dunneflow serve` "
+                "printed.")
+            return False
+        origin = (self.headers.get("Origin") or "").strip().lower()
         own = {f"http://{h}" for h in self._own_hosts()}
         if (origin and origin not in own) or site in ("cross-site", "same-site") \
                 or self.headers.get("X-DunneFlow") != "1":
@@ -4000,9 +4028,9 @@ class _Handler(BaseHTTPRequestHandler):
         super().end_headers()
 
     def do_GET(self) -> None:                     # noqa: N802  (stdlib's spelling)
-        if not self._may_ask(acting=False):
-            return
         raw, _, query = self.path.partition("?")
+        if not self._may_ask(acting=False, raw=raw):
+            return
         handler = self.ROUTES.get(raw)
         if handler is not None:
             if not self._live.opened and raw not in self.GET_WITHOUT_BASE:

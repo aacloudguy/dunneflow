@@ -4,6 +4,34 @@ What changed between releases, for somebody deciding whether to upgrade and what
 cost them. The session-by-session record of how each thing was found is kept outside this
 repository; what is still owed is [`BACKLOG.md`](BACKLOG.md).
 
+## Unreleased
+
+A security review of the whole tool, 2026-12-30. No map has to be analysed again.
+
+### Fixed
+
+- **An agent's `query` could put a false table in front of a real one.** Three statements
+  left a temporary view over `files`, and every later answer from `mcp` came from it until
+  the server was restarted. `query` now lets SQLite authorise nothing but reading, admits
+  only the pragmas that describe a schema, and bounds an answer in bytes.
+- **`mcp`'s `analyze` read a tree of any size without asking anybody.** It refuses one
+  over the size bound unless the call carries `any_size: true`.
+- **A link inside a tree could copy `.git/config` or `.env` into a map.** A link is read
+  only when its target has the link's own suffix, and never from under `.git`.
+- **A program's directory could be read by every account on the machine.** A directory
+  `analyze` makes is now its owner's alone. Directories that already exist are unchanged:
+  `chmod 700` them yourself on a shared machine.
+- **Stop could signal a process that was not an analysis.** A map directory carrying an
+  `analysis.json` that named a live process drew a panel whose Stop killed it. A run is
+  signalled only once its heartbeat has been seen to move, and a heartbeat dated in the
+  future is not a run.
+- **Another site's page could time the dashboard's reads.** A `GET` another site caused
+  is refused, apart from opening the page itself.
+- **On Windows, a version label or a program name could reach outside the maps
+  directory.** Both are held to one path segment on every platform.
+- **A heading in a document could take over part of the page.** One called "Inspector"
+  was given the inspector pane's own id. Heading ids now carry a prefix.
+
 ## 0.3.1
 
 Two crashes fixed, and maps that would not travel between Windows and the rest. Nothing else changed.

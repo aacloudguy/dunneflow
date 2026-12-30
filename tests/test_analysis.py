@@ -100,6 +100,13 @@ def test_each_refusal_says_which_one_it_is(world: Any) -> None:
     bad_name = analysis.check(str(tree), "../escape", root, serving)
     assert not bad_name.ok and "not a name a directory can have" in bad_name.refusal
     seen.append(bad_name.refusal)
+    # A name is judged for every platform on every platform: on Windows `D:stuff` is a
+    # path on another drive, `NUL` is a device, and a trailing dot names the same directory.
+    for name in ("D:stuff", "NUL", "con.txt", "com1", "trailing.", "a\\b",
+                 "tab\tbed", "what?"):
+        v = analysis.check(str(tree), name, root, serving)
+        assert not v.ok and "not a name a directory can have" in v.refusal, name
+    assert analysis.check(str(tree), "console-v1.2", root, serving).ok
 
     served = analysis.check(str(tree), "served", root, serving)
     assert not served.ok and "the program being read" in served.refusal

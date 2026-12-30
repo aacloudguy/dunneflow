@@ -3393,7 +3393,8 @@ const DOC_ROUTES = {
      here navigates the dashboard away — so this is what makes it work at all. */
   docanchor: (b) => {
     const id = b.dataset.docanchor;
-    const el = id && $("#docMount")?.querySelector(`[id="${CSS.escape(id)}"]`);
+    /* `doc-` is `prose.js`'s prefix for every heading id: see where it mints them. */
+    const el = id && $("#docMount")?.querySelector(`[id="${CSS.escape("doc-" + id)}"]`);
     if (!el) {
       /* **Stated, not swallowed.** A `#anchor` naming a heading this document does not have
          is a fact about the document, and a click that silently does nothing is

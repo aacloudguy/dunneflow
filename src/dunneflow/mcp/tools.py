@@ -327,6 +327,32 @@ def _glossary(session: Session, args: dict[str, Any]) -> dict[str, Any]:
 READ = sqlmod.READ
 
 
+#: The pragmas that describe a schema and change nothing. Named, because the rest of them
+#: are settings of the connection, and that connection is shared with every other tool.
+READ_PRAGMAS = frozenset({
+    "table_info", "table_xinfo", "table_list", "index_list", "index_info", "index_xinfo",
+    "foreign_key_list", "database_list",
+})
+#: The actions a read compiles to. Anything else -- an insert into the `temp` schema, a
+#: view, an attach, a transaction -- is not one.
+_READING = frozenset({sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION,
+                      sqlite3.SQLITE_RECURSIVE})
+#: One value, and one whole answer, in bytes. A routine's docstring is kilobytes; nothing
+#: the graph holds is near either.
+VALUE_BYTES = 4_000_000
+ANSWER_BYTES = 16_000_000
+
+
+def _reads_only(action: int, first: str | None, second: str | None,
+                database: str | None, source: str | None) -> int:
+    """SQLite's authoriser for `query`: reading, and the pragmas that describe a schema."""
+    if action in _READING:
+        return sqlite3.SQLITE_OK
+    if action == sqlite3.SQLITE_PRAGMA and (first or "").lower() in READ_PRAGMAS:
+        return sqlite3.SQLITE_OK
+    return sqlite3.SQLITE_DENY
+
+
 def _query(session: Session, args: dict[str, Any]) -> dict[str, Any]:
     """Raw SQL against the graph. **Two gates, because neither one is enough.**
 
@@ -341,9 +367,25 @@ def _query(session: Session, args: dict[str, Any]) -> dict[str, Any]:
       has to.
 
     So each catches what the other misses, which is what makes belt and braces here a
-    measurement rather than a habit. The residue is stated rather than implied:
-    `PRAGMA writable_schema=ON` passes both and does nothing, because every write is still
-    refused.
+    measurement rather than a habit.
+
+    **And a third, because the residue was not nothing** (2026-12-30). This said
+    *"`PRAGMA writable_schema=ON` passes both and does nothing, because every write is still
+    refused"*, and that was wrong: `mode=ro` protects the map's file and not the
+    connection's `temp` schema. Three statements -- the pragma, a `WITH … INSERT INTO
+    sqlite_temp_master` the classifier reads as a READ, and the pragma's reset -- left a
+    temporary view called `files` in front of the real table, and `overview` then answered
+    from it. This connection is the one every other tool reads through, so one statement
+    composed from a program's own text could rewrite every later answer about that program
+    until the server was restarted. `_reads_only` is SQLite's authoriser, asked about every
+    action a statement compiles to rather than about its first word, and it admits reading
+    and nothing else. A pragma is admitted by name from `READ_PRAGMAS`, never with a value
+    to set.
+
+    **Bounded in bytes as well as rows and time.** Eight rows of `hex(zeroblob(50000000))`
+    are eight rows and well under a second, and held 800 MB; two thousand of them ended the
+    server. One value may be `VALUE_BYTES` and an answer `ANSWER_BYTES`, and a statement
+    over either is refused with the reason.
 
     A statement `parse` cannot classify at all is **refused**, not admitted for looking
     harmless (rule 49).
@@ -373,21 +415,43 @@ def _query(session: Session, args: dict[str, Any]) -> dict[str, Any]:
     conn = session.store.conn
     deadline = time.monotonic() + QUERY_SECONDS
     conn.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 20_000)
+    conn.set_authorizer(_reads_only)
+    was = conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, VALUE_BYTES)
     shown: list[dict[str, Any]] = []
-    total = 0
+    total = held = 0
     try:
         for row in conn.execute(statement):
             total += 1
             if len(shown) < rows_wanted:
-                shown.append(dict(row))
-    except sqlite3.OperationalError as exc:
-        if "interrupt" not in str(exc).lower():
-            raise
-        raise Refused(
-            f"that statement was still running after {QUERY_SECONDS} seconds and was "
-            f"stopped; {total:,} rows had come back. Narrow it with a WHERE or a LIMIT"
-        ) from exc
+                kept = dict(row)
+                held += sum(len(v) for v in kept.values() if isinstance(v, (str, bytes)))
+                if held > ANSWER_BYTES:
+                    raise Refused(
+                        f"the answer passed {ANSWER_BYTES // 1_000_000} MB after "
+                        f"{len(shown):,} rows and was stopped. Select fewer columns, "
+                        "shorter values, or a smaller limit")
+                shown.append(kept)
+    except sqlite3.DatabaseError as exc:
+        said = str(exc).lower()
+        if "interrupt" in said:
+            raise Refused(
+                f"that statement was still running after {QUERY_SECONDS} seconds and was "
+                f"stopped; {total:,} rows had come back. Narrow it with a WHERE or a LIMIT"
+            ) from exc
+        if "not authorized" in said or "prohibited" in said:
+            raise Refused(
+                "this tool runs reads, and part of that statement is not one: it would "
+                "change a table, the schema or a setting of the connection every other "
+                "tool reads through. A PRAGMA is admitted only to describe the schema "
+                f"({', '.join(sorted(READ_PRAGMAS))})") from exc
+        if "too big" in said:
+            raise Refused(
+                f"a value in that answer is larger than {VALUE_BYTES // 1_000_000} MB "
+                "and was not built. Select less of it") from exc
+        raise
     finally:
+        conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, was)
+        conn.set_authorizer(None)
         conn.set_progress_handler(None, 0)
     return {
         "sql": parsed.sql,
@@ -411,7 +475,10 @@ def _analyze(session: Session, args: dict[str, Any]) -> dict[str, Any]:
                            # An absent parameter means the caller did not say, and
                            # documentation is an input this tool reads by default
                            # (design rule 11).
-                           docs=bool(args.get("docs", True)))
+                           docs=bool(args.get("docs", True)),
+                           # Only `true` itself: a size the reader agreed to is said, and
+                           # nothing else an agent may send stands for it.
+                           any_size=args.get("any_size") is True)
 
 
 def _analysis_status(session: Session, _args: dict[str, Any]) -> dict[str, Any]:
@@ -502,7 +569,9 @@ TOOLS: tuple[Tool, ...] = (
          "refused by name, and the connection is read-only underneath in any case. The "
          "schema is available as a resource.",
          _query,
-         {"sql": {"type": "string", "description": "one SELECT, WITH or PRAGMA statement"},
+         {"sql": {"type": "string",
+                  "description": "one SELECT or WITH statement, or a schema PRAGMA such "
+                                 "as table_info"},
           "limit": {"type": "integer",
                     "description": f"rows to return (default {DEFAULT_ROWS}, max {MAX_ROWS})"}},
          ("sql",)),
@@ -517,7 +586,11 @@ TOOLS: tuple[Tool, ...] = (
           "name": {"type": "string",
                    "description": "what to call the program (default: the directory's name)"},
           "docs": {"type": "boolean",
-                   "description": "read documentation as well as source (default true)"}},
+                   "description": "read documentation as well as source (default true)"},
+          "any_size": {"type": "boolean",
+                       "description": "read a tree over the size bound, which is refused "
+                                      "otherwise; only when the reader has agreed to it "
+                                      "(default false)"}},
          ("path",)),
     Tool("analysis_status",
          "How the running analysis is going, or how the last one ended. Carries the "

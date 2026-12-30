@@ -29,6 +29,7 @@ discarding a stale graph stops this from quietly renaming someone's files. The n
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from fnmatch import fnmatch
@@ -91,13 +92,26 @@ def stamp() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+_NOT_IN_A_NAME = re.compile(r"[:/\\\x00]")
+
+
 def as_filename(revision: str) -> str:
     """`2026-08-29T23:11:46Z` -> `2026-08-29T23-11-46Z`.
 
     Order-preserving, so filenames still sort into chronological order: `:` is 0x3A and
     `-` is 0x2D, and both are replaced everywhere they occur.
+
+    **A label is one path segment, and this is where it becomes one.** A revision arrives
+    from a request as often as from `stamp` -- `/api/base`, `/api/changes`, `mcp`'s `open`
+    -- and every one of them hands it to `db_path` and asks whether the file exists. On
+    Windows a label that climbed with `..` and backslashes to another directory's graph
+    did exist: the path is normalised before it is opened, so the label walked out of the
+    program directory and a map that was never in the listing was opened or attached. So
+    a separator of either platform, and a NUL, are spelt `-` exactly as a colon already
+    is, and the answer is a file name that is not there -- which every caller already
+    refuses by name.
     """
-    return revision.replace(":", "-")
+    return _NOT_IN_A_NAME.sub("-", revision)
 
 
 def db_path(out_dir: Path, stem: str, revision: str) -> Path:

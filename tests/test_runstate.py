@@ -68,6 +68,26 @@ def _kill(proc: subprocess.Popen[str], pid: int) -> None:
     proc.wait(timeout=10)
 
 
+def test_a_program_directory_this_run_makes_is_the_reader_s_alone(
+        sample_tree: Path, tmp_path: Path) -> None:
+    """It holds the program's source in full. One that was already there is left as its
+    owner made it, because that was somebody's decision and this is not the place to undo
+    it."""
+    if sys.platform == "win32":
+        pytest.skip("no permission bits to read")
+    from dunneflow.cli import build_parser, cmd_analyze
+
+    out = tmp_path / "out"
+    (out / "shared").mkdir(parents=True)
+    (out / "shared").chmod(0o755)
+    for name in ("fresh", "shared"):
+        args = build_parser().parse_args(
+            ["analyze", str(sample_tree), "--name", name, "--output", str(out), "--quiet"])
+        assert cmd_analyze(args) == 0
+    assert (out / "fresh").stat().st_mode & 0o777 == 0o700
+    assert (out / "shared").stat().st_mode & 0o777 == 0o755
+
+
 def test_a_live_run_reads_as_running_and_a_killed_one_as_stopped(tmp_path: Path) -> None:
     d = tmp_path / "prog"
     proc, pid = _child(d)
@@ -99,6 +119,74 @@ def test_a_stale_heartbeat_is_not_a_live_run_even_with_a_live_pid(tmp_path: Path
         body = runstate.read(tmp_path, now=later)
         assert body is not None and not body["running"]
         assert runstate.read(tmp_path)["running"]  # type: ignore[index]
+    finally:
+        r.finish("done", code=0)
+
+
+def test_a_heartbeat_from_the_future_is_not_a_live_run(tmp_path: Path) -> None:
+    """`t - beat <= STALE_S` is true of every beat that has not happened yet, so a file
+    could say it was beating for ever. This process's own pid is the live one."""
+    body = {"pid": os.getpid(), "state": "working", "program": "p",
+            "began": time.time(), "beat": time.time() + 10 * 365 * 86400}
+    runstate.path_in(tmp_path).write_text(json.dumps(body), encoding="utf-8")
+    got = runstate.read(tmp_path)
+    assert got is not None and not got["running"]
+    body["beat"] = time.time()
+    runstate.path_in(tmp_path).write_text(json.dumps(body), encoding="utf-8")
+    got = runstate.read(tmp_path)
+    assert got is not None and got["running"], "the same file, beating now, is a run"
+
+
+@pytest.mark.parametrize("field", ["pid", "beat", "began"])
+def test_a_sidecar_whose_numbers_are_not_numbers_is_not_a_sidecar(
+        tmp_path: Path, field: str) -> None:
+    """A program directory can be handed over whole, and this file comes with it."""
+    body = {"pid": 1, "state": "working", "began": 1.0, "beat": 1.0, field: ["x"]}
+    runstate.path_in(tmp_path).write_text(json.dumps(body), encoding="utf-8")
+    assert runstate.read(tmp_path) is None
+    assert runstate.running_under([tmp_path]) is None
+
+
+def test_a_record_that_is_not_moving_is_never_signalled(tmp_path: Path, monkeypatch) -> None:
+    """The file names a live pid and a beat a second old -- everything `read` asks -- and
+    nothing is rewriting it. Stop must say so and send nothing: the pid is a child that
+    would die of the signal, and it has to be alive afterwards."""
+    monkeypatch.setattr(runstate, "BEAT_S", 0.2)
+    victim = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        root = tmp_path / "maps"
+        d = root / "handed-over"
+        d.mkdir(parents=True)
+        _graph(d)
+        runstate.path_in(d).write_text(json.dumps({
+            "pid": victim.pid, "state": "working", "program": "handed-over",
+            "began": time.time(), "beat": time.time()}), encoding="utf-8")
+        lv = _live(root)
+        assert lv.analysis_progress()["running"], "the panel does draw it; that is the point"
+        monkeypatch.setattr(runstate, "beating",
+                            lambda out_dir, pid: _beating(out_dir, pid, wait=0.6))
+        stopped, said = lv.stop_analysis()
+        assert not stopped and "nothing was signalled" in said, said
+        assert victim.poll() is None, "a process was signalled on a file's say-so"
+    finally:
+        victim.kill()
+        victim.wait(timeout=10)
+
+
+_beating = runstate.beating
+
+
+def test_a_live_run_s_record_is_seen_moving_and_this_process_is_never_the_target(
+        tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(runstate, "BEAT_S", 0.2)
+    r = runstate.RunState(tmp_path, program="p", revision="r", graph=tmp_path / "g.db",
+                          argv=[]).start()
+    try:
+        # The record is this process's, and it is moving -- and Stop must still never be a
+        # way to end the server that is answering it.
+        assert not runstate.beating(tmp_path, os.getpid(), wait=1.5)
+        assert not runstate.beating(tmp_path, os.getpid() + 1, wait=0.5), (
+            "a record that names another pid is not this pid's record")
     finally:
         r.finish("done", code=0)
 

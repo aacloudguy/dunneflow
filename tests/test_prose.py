@@ -315,6 +315,21 @@ def test_two_headings_cannot_share_an_anchor() -> None:
     )
 
 
+def test_a_heading_cannot_take_an_id_the_page_uses() -> None:
+    """A heading called "Inspector" slugged to `inspector`, which is the inspector pane's
+    own id, and the shell drew the pane into the heading. Every heading id carries a prefix
+    no element of the page has, and the anchor lookup asks by the same one."""
+    import re
+
+    js = _strip(_read("prose.js"))
+    assert 't.attrSet("id", "doc-" + slug(' in js, "a heading's id is its bare slug"
+    assert 'CSS.escape("doc-" + id)' in _strip(_read("shell.js")), (
+        "the ids are prefixed and the anchor lookup is not, so no `#anchor` link lands")
+    page = _read("index.html") + _read("shell.js") + _read("start.html")
+    taken = set(re.findall(r'\bid="(doc-[^"$]*)"', page))
+    assert not taken, f"the page has ids in the headings' namespace: {sorted(taken)}"
+
+
 def test_a_document_that_is_not_markdown_renders_as_itself() -> None:
     """45 `.txt` documents are the ordinary case, not a fallback.
 

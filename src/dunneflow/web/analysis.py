@@ -71,6 +71,12 @@ class Verdict:
         return not self.refusal
 
 
+#: What Windows opens as a device whatever directory it is asked for in.
+_DEVICE_NAMES = frozenset({"CON", "PRN", "AUX", "NUL",
+                           *(f"COM{i}" for i in range(1, 10)),
+                           *(f"LPT{i}" for i in range(1, 10))})
+
+
 def check(path: str, name: str, out_root: Path, serving: Path | None) -> Verdict:
     """May this analysis run, and is there anything the reader should know first?
 
@@ -116,7 +122,15 @@ def check(path: str, name: str, out_root: Path, serving: Path | None) -> Verdict
     # rather than sanitised: silently turning `../etc` into `etc` would analyse a tree
     # nobody asked for under a name nobody typed (rule 30 -- a label becomes an identity
     # here, and only by being refused when it cannot be one).
-    if wanted in {".", ".."} or any(c in wanted for c in "/\\") or wanted.startswith("."):
+    #
+    # **Judged for every platform, on every platform**, because a maps directory moves
+    # between them and Windows reads more into a name than a separator: `D:stuff` is a
+    # path on another drive, so `root / "D:stuff"` is not under `root` at all; `NUL` and
+    # `con.txt` are devices; and a trailing dot or space is dropped, so two names are one
+    # directory.
+    if wanted in {".", ".."} or wanted.startswith(".") or wanted != wanted.rstrip(". ") \
+            or any(c in '/\\:*?"<>|' or ord(c) < 32 for c in wanted) \
+            or wanted.split(".")[0].upper() in _DEVICE_NAMES:
         return Verdict(refusal=f"{wanted} is not a name a directory can have — one plain "
                                "name, no separators and no leading dot")
 

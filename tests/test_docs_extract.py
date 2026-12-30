@@ -995,6 +995,38 @@ def test_the_code_walk_reads_only_files_of_the_tree_and_says_what_it_passed(tmp_
     }
 
 
+def test_a_link_inside_the_tree_cannot_reach_what_the_walk_prunes(tmp_path):
+    """`cfg.py -> .git/config` was read and stored whole, 2026-12-30, and that file is the
+    reader's own state: it held a remote's address with a token in it. A link may rename a
+    file; it may not retype one, and nothing under `.git` is a file of the program."""
+    import os
+    import sys
+
+    if sys.platform == "win32":
+        pytest.skip("needs symbolic links, which this account cannot make")
+    from dunneflow.walk import WalkStats, discover, discover_docs
+
+    tree = tmp_path / "tree"
+    (tree / ".git" / "hooks").mkdir(parents=True)
+    (tree / ".git" / "config").write_text("url = https://u:token@host/x\n", encoding="utf-8")
+    (tree / ".git" / "hooks" / "pre.py").write_text("TOKEN = 1\n", encoding="utf-8")
+    (tree / ".env").write_text("SECRET=1\n", encoding="utf-8")
+    (tree / "ok.py").write_text("def inside():\n    return 1\n", encoding="utf-8")
+    (tree / "README.md").write_text("# Inside\n", encoding="utf-8")
+    os.symlink(tree / ".git" / "config", tree / "cfg.py")
+    os.symlink(tree / ".git" / "hooks" / "pre.py", tree / "hook.py")
+    os.symlink(tree / ".env", tree / "notes.md")
+    os.symlink(tree / "ok.py", tree / "alias.py")
+    os.symlink(tree / "README.md", tree / "INDEX.MD")
+    stats = WalkStats()
+    assert sorted(p.name for p in discover(tree, stats=stats)) == ["alias.py", "ok.py"]
+    assert stats.not_files == {"links to a file of another kind": 2}
+    passed: dict[str, int] = {}
+    assert sorted(p.name for p in discover_docs(tree, not_files=passed)) == [
+        "INDEX.MD", "README.md"]
+    assert passed == {"links to a file of another kind": 1}
+
+
 def test_the_document_walk_obeys_the_same_rule(tmp_path):
     """Rule 61: a second way into the store, taught what the first was."""
     from dunneflow.walk import discover_docs

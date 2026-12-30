@@ -25,6 +25,9 @@ machine too, and runs every page they have open, so every request passes
 defeats DNS rebinding; a `POST` must also carry `X-DunneFlow: 1`, no foreign `Origin` and no
 cross-site or same-site `Sec-Fetch-Site`, which is what stops another site's page starting an analysis or
 moving the maps root. Both were answered in full until 2026-11-12, confirmed with `curl`.
+A `GET` whose `Sec-Fetch-Site` is cross-site or same-site is refused as well, unless it is a
+navigation to the page itself: another site's page cannot read an answer from here, but it
+could cause one and time it, and `/api/search` runs over the program's source.
 Every answer carries a content security policy that loads script from this server alone,
 and no request body over 1 MiB is read. `tests/test_cold_start.py` holds each refusal.
 
@@ -54,12 +57,22 @@ and `mcp.Refused` is the type that says the message is already a whole sentence,
 `serve.why()` puts a class name in front of anything else and the reader here is a model
 that will repeat what it is given.
 
-**`query` is gated twice and the residue is stated.** `mode=ro` refuses every write
+**`query` is gated three times.** `mode=ro` refuses every write to the map's file
 including `WITH x AS (…) DELETE FROM t`, which `sql.parse` reads as READ; the classifier
 refuses `ATTACH`, which `mode=ro` allows and which would reach a database that is not the
 map; `sqlite3` refuses two statements in one `execute`. A statement that cannot be
-classified at all is refused rather than admitted for looking harmless (rule 49).
-`PRAGMA writable_schema=ON` passes both gates and does nothing.
+classified at all is refused rather than admitted for looking harmless (rule 49). The
+third gate is SQLite's authoriser, `tools._reads_only`, set for the length of the
+statement: it admits reading and the eight pragmas that describe a schema, and nothing
+else. It is there because the first two left the connection's `temp` schema writable —
+`PRAGMA writable_schema=ON` and one `WITH … INSERT` put a temporary view in front of
+`files`, and every other tool then answered from it, on the connection they all share.
+An answer is bounded in bytes as well as rows and seconds.
+
+**`analyze` keeps the size bound unless the call says otherwise.** The child is always
+started with `--any-size`, because the dashboard's dialog has asked its reader by then;
+this surface asks nobody, so `Session.analyze` refuses a tree over `walk.TOO_BIG` unless
+the call carries `any_size: true`.
 
 *This module is deliberately outside the no-egress guard in `tests/test_about.py`.* That
 guarantee is about what **produced** the facts, which is why it excludes `web/` too; this

@@ -400,11 +400,20 @@ def not_a_tree_file(p: Path, root: Path) -> str:
         target = p.resolve(strict=True)
         if not stat.S_ISREG(target.stat().st_mode):
             return "links to something that is not a file"
-        target.relative_to(root)
+        inside = target.relative_to(root)
     except ValueError:
         return "links to a file outside the tree"
     except OSError:
         return "links to nothing"
+    # **Inside the tree is not the same as a file of the program.** `cfg.py`, a link to
+    # `.git/config`, was read and stored whole on 2026-12-30 -- and that file is the
+    # *reader's* state, not the author's: it held the remote's address with a token in it.
+    # `notes.md` linked to `.env` did the same. Both walks prune those by name and neither
+    # prunes a link's target. So a link may rename a file and may not retype it: the target
+    # has to carry the suffix the link was admitted for, and nothing under `.git` is ever a
+    # file of the program.
+    if ".git" in inside.parts[:-1] or target.suffix.lower() != p.suffix.lower():
+        return "links to a file of another kind"
     return ""
 
 

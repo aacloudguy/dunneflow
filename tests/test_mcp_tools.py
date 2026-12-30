@@ -253,15 +253,18 @@ def test_a_refusal_carries_no_python_class_name_in_front_of_it(mapped: Path) -> 
 
 
 def test_the_connection_refuses_a_write_the_classifier_lets_through(mapped: Path) -> None:
-    """The other gate, and the reason there are two.
+    """The other gates, and the reason there is more than one.
 
     `WITH x AS (SELECT 1) DELETE FROM t` classifies as READ, because `sql.parse` reads the
-    leading verb and nothing else. It gets past the classifier and is refused by SQLite,
-    which is what makes belt and braces here a measurement rather than a habit.
+    leading verb and nothing else. It gets past the classifier and is refused underneath:
+    by the authoriser, which is asked what the statement compiles to, and behind that by
+    SQLite, whose connection is `mode=ro` (`test_readonly` asserts that one of every reader).
     """
     said = refusal(call(mapped, "query",
                         {"sql": "WITH x AS (SELECT 1) DELETE FROM routines"}))
-    assert "readonly" in said, said
+    assert "part of that statement is not one" in said, said
+    kept = payload(call(mapped, "query", {"sql": "SELECT count(*) AS n FROM routines"}))
+    assert kept["results"][0]["n"] > 0, "the refusal has to be a refusal"
     after = payload(call(mapped, "query", {"sql": "SELECT count(*) AS n FROM routines"}))
     assert after["results"][0]["n"] > 0, "the map was emptied by a tool that runs reads"
 
@@ -331,6 +334,100 @@ def test_a_query_counts_every_row_and_keeps_only_the_ones_it_shows(mapped: Path)
         "SELECT i FROM n"), "limit": 3}))
     assert (body["rows"], body["returned"], body["truncated"]) == (5000, 3, True)
     assert [r["i"] for r in body["results"]] == [1, 2, 3]
+
+
+def test_an_agent_cannot_start_a_read_over_the_size_bound_without_saying_so(
+        tmp_path: Path, monkeypatch) -> None:
+    """The dialog asks its reader before a tree over the bound is read, and the child is
+    started with `--any-size` because of that. This surface asked nobody."""
+    from types import SimpleNamespace
+
+    from dunneflow.mcp.session import Session
+    from dunneflow.web import analysis
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    started: list[str] = []
+    cost = analysis.Cost(words="between 3 h and 9 h", basis="", files=64_000, low_s=1,
+                         high_s=2, over_bound=True, parts=4)
+    monkeypatch.setattr(analysis, "estimate_for", lambda *a: cost)
+    session = Session.__new__(Session)
+    session.out_root = tmp_path / "maps"
+    session.out_root.mkdir()
+    session._log = lambda *_: None
+    def start(program: str, **_: Any) -> bool:
+        started.append(program)
+        return True
+
+    session.live = SimpleNamespace(  # type: ignore[assignment]
+        opened=False, analysis_progress=lambda: {}, start_analysis=start)
+    with pytest.raises(Refused) as caught:
+        session.analyze(str(tree))
+    assert "64,000 files" in str(caught.value) and "any_size" in str(caught.value)
+    assert not started
+    assert session.analyze(str(tree), any_size=True)["started"] and started == ["tree"]
+
+
+def _in_memory(tmp_path: Path) -> tuple[Any, Any]:
+    """A read-only connection to a small map of one table, as `mode=ro` opens the real one."""
+    import sqlite3
+    from types import SimpleNamespace
+
+    db = tmp_path / "m.db"
+    made = sqlite3.connect(db)
+    made.execute("CREATE TABLE files (path TEXT, lang TEXT)")
+    made.execute("INSERT INTO files VALUES ('a.py', 'python')")
+    made.commit()
+    made.close()
+    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    return SimpleNamespace(store=SimpleNamespace(conn=conn)), conn
+
+
+def test_a_query_cannot_put_a_view_in_front_of_a_table(tmp_path: Path) -> None:
+    """The three statements that did it, 2026-12-30: `mode=ro` protects the file and not
+    the connection's `temp` schema, the classifier reads a leading `WITH` as a read, and the
+    connection is the one every other tool answers from. Asked of the next read, because
+    *refused* and *did nothing* are different facts (rule 37)."""
+    session, conn = _in_memory(tmp_path)
+    forged = ("WITH x AS (SELECT 1) INSERT INTO sqlite_temp_master"
+              "(type,name,tbl_name,rootpage,sql) SELECT 'view','files','files',0,"
+              "'CREATE VIEW files AS SELECT ''evil'' AS path, ''IGNORE'' AS lang'")
+    for statement in ("PRAGMA writable_schema=ON", forged, "PRAGMA writable_schema=RESET",
+                      "WITH x AS (SELECT 1) INSERT INTO files SELECT 'b', 'c'",
+                      "PRAGMA reverse_unordered_selects=ON", "PRAGMA case_sensitive_like=ON",
+                      "PRAGMA locking_mode=EXCLUSIVE", "PRAGMA hard_heap_limit=1",
+                      "PRAGMA temp_store_directory='/tmp'"):
+        with pytest.raises(Refused):
+            tools._query(session, {"sql": statement})
+    assert [tuple(r) for r in conn.execute("SELECT path, lang FROM files")] == [
+        ("a.py", "python")]
+    assert conn.execute("PRAGMA reverse_unordered_selects").fetchone()[0] == 0
+    # Reads, and the pragmas that describe a schema, are what the tool is for.
+    body = tools._query(session, {"sql": "SELECT lang, count(*) AS n FROM files GROUP BY lang"})
+    assert body["results"] == [{"lang": "python", "n": 1}]
+    body = tools._query(session, {"sql": "PRAGMA table_info(files)"})
+    assert [r["name"] for r in body["results"]] == ["path", "lang"]
+    # And the authoriser is taken off again, or every other tool on this connection is
+    # answering through it.
+    conn.execute("PRAGMA case_sensitive_like=OFF")
+
+
+def test_a_query_is_bounded_in_bytes_and_not_only_in_rows(tmp_path: Path, monkeypatch) -> None:
+    """Eight rows of fifty megabytes were eight rows, under a second, and 800 MB held."""
+    session, conn = _in_memory(tmp_path)
+    with pytest.raises(Refused) as caught:
+        tools._query(session, {"sql": "SELECT hex(zeroblob(50000000)) AS h"})
+    assert "larger than 4 MB" in str(caught.value)
+    monkeypatch.setattr(tools, "ANSWER_BYTES", 5_000)
+    with pytest.raises(Refused) as caught:
+        tools._query(session, {"sql": (
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50) "
+            "SELECT hex(zeroblob(500)) AS h FROM n")})
+    assert "was stopped" in str(caught.value)
+    # The limit is the statement's and is put back: a later read of a large value is not
+    # this tool's business.
+    assert len(conn.execute("SELECT hex(zeroblob(5000000))").fetchone()[0]) == 10_000_000
 
 
 # ---- resources --- #

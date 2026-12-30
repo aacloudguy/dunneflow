@@ -26,6 +26,7 @@ from typing import Any
 
 from .. import revisions
 from ..store import Store
+from ..walk import TOO_BIG
 from ..web import analysis
 from ..web.serve import NothingOpen, _Base, _Live, no_map_here, where
 from . import Refused
@@ -230,7 +231,8 @@ class Session:
         with self.live.lock:
             return self.live.out_dir.resolve()
 
-    def analyze(self, path: str, name: str = "", docs: bool = True) -> dict[str, Any]:
+    def analyze(self, path: str, name: str = "", docs: bool = True,
+                any_size: bool = False) -> dict[str, Any]:
         """Read a source tree into a new map. **Returns a handle; never blocks.**
 
         A subprocess running `dunneflow analyze`, never an in-process call, and that is
@@ -255,6 +257,19 @@ class Session:
 
         source = Path(path.strip()).expanduser().resolve()
         program = (name or source.name).strip()
+        # **The bound a terminal and the dialog both keep, kept here too.** The child is
+        # always started with `--any-size`, because the dialog has asked its reader by then
+        # -- and this surface asked nobody, so a tree of any size at all was read on one
+        # tool call: a home directory, say, named by a sentence the agent had just read in
+        # somebody's README. Over the bound is refused unless the call says it is meant.
+        if not any_size:
+            cost = analysis.estimate_for(source, self.out_root, program)
+            if cost.over_bound:
+                raise Refused(
+                    f"{source} holds {cost.files:,} files that would be read, more than "
+                    f"the {TOO_BIG:,} this tool reads as one program, and would take "
+                    f"{cost.words}. Name a narrower directory — or, if the reader has "
+                    "agreed to a run that long, ask again with `any_size: true`")
         if not self.live.start_analysis(program, source=source, out_root=self.out_root,
                                         docs=docs):
             # The refusal carries the running job, because the one thing the caller may

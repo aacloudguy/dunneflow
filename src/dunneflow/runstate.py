@@ -201,11 +201,63 @@ def read(out_dir: Path, *, now: float | None = None) -> dict[str, Any] | None:
         return None
     if not isinstance(body, dict):
         return None
+    # **The file is read as somebody else's**, because a program directory can be handed
+    # over whole and this file comes with it. A `pid` or a time that is not a number is not
+    # a sidecar -- before this, `"pid": "x"` raised out of every route that lists programs.
+    try:
+        pid = int(body.get("pid") or 0)
+        beat = float(body.get("beat") or 0)
+        body["began"] = float(body.get("began") or 0)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    body["pid"], body["beat"] = pid, beat
     t = time.time() if now is None else now
-    fresh = t - float(body.get("beat") or 0) <= STALE_S
-    body["running"] = (body.get("state") == "working" and fresh
-                       and alive(int(body.get("pid") or 0)))
+    # **Fresh is a window, not a ceiling.** `t - beat <= STALE_S` is true of every beat in
+    # the future, so a file saying `"beat": 9999999999` beside any live pid read as a run
+    # for ever -- with a Stop button that signals that pid (`beating` is the other half).
+    # A clock stepped back under a live run is real, so the window is as wide behind as
+    # ahead.
+    fresh = abs(t - beat) <= STALE_S
+    body["running"] = body.get("state") == "working" and fresh and alive(pid)
     return body
+
+
+def beating(out_dir: Path, pid: int, *, wait: float = BEAT_S * 2 + 1,
+            sleep: Any = time.sleep) -> bool:
+    """Whether the sidecar in `out_dir` is being rewritten **now**, by a run that says `pid`.
+
+    **What `read` cannot know, and what has to be known before a pid is signalled.** `read`
+    judges one file at one instant: a live pid and a recent beat. Both can be written down
+    by anybody -- a program directory handed over with an `analysis.json` naming a pid this
+    machine happens to be running would draw a panel with a Stop button, and Stop would
+    send that process `SIGTERM` and then `SIGKILL`. A live run rewrites its beat every
+    `BEAT_S`; a file cannot. So the beat is watched until it moves, for two beats and a
+    margin, and a run that does not move is not signalled.
+
+    The residue, stated: something that can keep writing to the maps directory can keep a
+    beat moving. That is somebody who already owns the reader's maps.
+    """
+    def beat() -> float | None:
+        try:
+            body = json.loads(path_in(out_dir).read_text(encoding="utf-8"))
+            if not isinstance(body, dict) or int(body.get("pid") or 0) != pid:
+                return None
+            return float(body.get("beat") or 0)
+        except (OSError, TypeError, ValueError, OverflowError):
+            return None
+
+    first = beat()
+    if first is None or pid <= 1 or pid == os.getpid():
+        return False
+    end = time.monotonic() + wait
+    while time.monotonic() < end:
+        sleep(0.25)
+        latest = beat()
+        if latest is None:
+            return False
+        if latest > first:
+            return abs(time.time() - latest) <= STALE_S
+    return False
 
 
 def as_progress(body: dict[str, Any], *, now: float | None = None) -> dict[str, Any]:
@@ -244,7 +296,14 @@ def as_progress(body: dict[str, Any], *, now: float | None = None) -> dict[str, 
 
 def running_under(dirs: list[Path]) -> dict[str, Any] | None:
     """The newest live run in any of these program directories, or `None`."""
-    live = [b for d in dirs if (b := read(d)) is not None and b["running"]]
+    live = []
+    for d in dirs:
+        b = read(d)
+        if b is not None and b["running"]:
+            # Where it was found, which is the only thing that says so: `program` is the
+            # file's own word for it, and a file's word is not a path (rule 30).
+            b["dir"] = str(d)
+            live.append(b)
     if not live:
         return None
     return max(live, key=lambda b: float(b.get("began") or 0))

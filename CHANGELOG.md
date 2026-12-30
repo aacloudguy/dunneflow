@@ -39,6 +39,26 @@ A security review of the whole tool, 2026-12-30.
   frontmatter uses an alias is read as a document with no frontmatter.
 - **A Python file nested past what the parser allows could end the run.** It is a
   recorded parse error, like every other file that does not parse.
+- **A stray manifest above a tree could put every document beneath it into the map.**
+  The search for a manifest above the analysed directory now stops at the tree's own
+  repository, never reaches a home directory, and does not leave a tree that is in no
+  repository. `analyze` names a manifest it did not take. **This can change a map:** a
+  tree outside any repository that took its name or its documents from a directory above
+  it no longer does, until `--part-of` or `--docs` says so.
+- **Any account on the machine could read the dashboard and start an analysis.** The
+  dashboard now answers only a browser tab DunneFlow opened: a one-time ticket lets the
+  tab in and a per-tab token is sent with every request. **A bookmarked dashboard address
+  no longer opens**, and neither does one typed into a new tab: start DunneFlow again, or
+  run `dunneflow serve` again, and it opens a tab on the server that is already running.
+  `serve --no-open` prints an address that works once. Stopping the server locks every
+  tab.
+- **A hand-made map could put markup on the page.** Numbers and fixed words from a map
+  were drawn as the page found them; a map edited by hand could hold text there. Every
+  such value is now escaped or forced to a number, in about 480 places.
+- **A regular expression that never finishes held a server thread until restart.** A
+  search by regular expression is matched by a helper process and stopped after ten
+  seconds, with a refusal that says so. It costs the helper's start, about a third of a
+  second, on every such search; a plain search is unchanged.
 
 - **An agent's `query` could put a false table in front of a real one.** Three statements
   left a temporary view over `files`, and every later answer from `mcp` came from it until

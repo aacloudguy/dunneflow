@@ -587,6 +587,9 @@ def test_every_route_the_server_answers_is_in_the_population(tmp_path: Path) -> 
 
     assert frozenset({"/", "/index.html", "/start", "/favicon.ico"}) == order.NOT_JSON
     assert set(_Handler.ROUTES) >= order.NOT_JSON
+    # And the one route that says nothing about a map: a random nonce (`web/access.py`).
+    assert frozenset({"/api/knock"}) == order.NOT_ABOUT_A_MAP
+    assert set(_Handler.ROUTES) >= order.NOT_ABOUT_A_MAP
 
     out = _pair(tmp_path)
     plan = {}

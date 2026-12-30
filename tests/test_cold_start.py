@@ -27,7 +27,15 @@ import pytest
 from dunneflow import revisions
 from dunneflow.extractors.python.extract import extract_file
 from dunneflow.store import Store
+from dunneflow.web.access import Access
 from dunneflow.web.serve import _Handler, _Live, already_serving, where
+
+# The page is locked (`web/access.py`): a server answers a tab that holds a token and
+# nobody else. One key and one token for this file, as a tab DunneFlow opened would hold.
+KEY = b"k" * 64
+ACCESS = Access(KEY)
+TOKEN = ACCESS.unlock(ACCESS.ticket()) or ""
+UNLOCKED = {"X-DunneFlow-Token": TOKEN}
 
 STATIC = Path(__file__).resolve().parents[1] / "src" / "dunneflow" / "web" / "static"
 
@@ -77,7 +85,7 @@ def cold(tmp_path):
 
     out_dir, out_root = where(root)
     live = _Live(out_dir / "source.db", out_dir, out_root)
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(_Handler, live=live))
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(_Handler, live=live, access=ACCESS))
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     try:
@@ -90,7 +98,8 @@ def cold(tmp_path):
 
 def _get(url: str) -> tuple[int, str]:
     try:
-        with urllib.request.urlopen(url, timeout=10) as r:      # noqa: S310 -- localhost
+        ask = urllib.request.Request(url, headers=UNLOCKED)
+        with urllib.request.urlopen(ask, timeout=10) as r:      # noqa: S310 -- localhost
             return r.status, r.read().decode("utf-8")
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read().decode("utf-8")
@@ -98,7 +107,8 @@ def _get(url: str) -> tuple[int, str]:
 
 def _post(url: str) -> tuple[int, str]:
     # As the page asks: `X-DunneFlow` is what says a POST came from it (`_Handler._may_ask`).
-    req = urllib.request.Request(url, method="POST", headers={"X-DunneFlow": "1"})
+    req = urllib.request.Request(url, method="POST",
+                                 headers={"X-DunneFlow": "1", **UNLOCKED})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:      # noqa: S310 -- localhost
             return r.status, r.read().decode("utf-8")
@@ -393,15 +403,20 @@ def test_a_second_launch_on_the_same_root_joins_the_first(cold):
     base, _live, root = cold
     port = int(base.rsplit(":", 1)[1])
 
-    assert already_serving(port, root) == base + "/"
+    running = already_serving(port, root, key=KEY)
+    assert running is not None and running.url == base + "/"
+    # And what it was handed opens a page, once.
+    assert ACCESS.unlock(running.ticket) and not ACCESS.unlock(running.ticket)
+    # A launch by an account that does not hold the key is told nothing, the root included.
+    assert already_serving(port, root, key=b"x" * 64) is None
 
     # A different root is a different application's worth of maps, and gets its own server.
     other = root.parent / "other-maps"
     other.mkdir()
-    assert already_serving(port, other) is None
+    assert already_serving(port, other, key=KEY) is None
 
     # And a port nobody is holding is not a running DunneFlow.
-    assert already_serving(1, root) is None
+    assert already_serving(1, root, key=KEY) is None
 
 
 def test_only_dunneflow_is_ever_joined(cold, tmp_path):
@@ -430,7 +445,7 @@ def test_only_dunneflow_is_ever_joined(cold, tmp_path):
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), Impostor)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     try:
-        assert already_serving(httpd.server_address[1], tmp_path) is None
+        assert already_serving(httpd.server_address[1], tmp_path, key=KEY) is None
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -475,7 +490,7 @@ def test_a_symlinked_maps_root_lists_each_program_once_and_marks_the_open_one(tm
     graph = revisions.newest(out_dir, revisions.GRAPH)
     assert graph is not None
     live.open(graph)
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(_Handler, live=live))
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(_Handler, live=live, access=ACCESS))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
     try:
@@ -497,8 +512,9 @@ def test_a_symlinked_maps_root_lists_each_program_once_and_marks_the_open_one(tm
 # Each of these was answered in full on 2026-11-12, by `curl`, before `_may_ask` existed.
 
 def _ask(url: str, *, method: str = "GET", headers: dict[str, str] | None = None,
-         ) -> tuple[int, str, dict[str, str]]:
-    req = urllib.request.Request(url, method=method, headers=headers or {})
+         unlocked: bool = True) -> tuple[int, str, dict[str, str]]:
+    req = urllib.request.Request(url, method=method,
+                                 headers={**(UNLOCKED if unlocked else {}), **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:      # noqa: S310 -- localhost
             return r.status, r.read().decode("utf-8"), dict(r.headers)

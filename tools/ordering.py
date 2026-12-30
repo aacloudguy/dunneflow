@@ -471,6 +471,10 @@ def report_set_sorts(sites: list[SetSort]) -> None:
 # has to be added here on purpose.
 NOT_JSON = frozenset({"/", "/index.html", "/start", "/favicon.ico"})
 
+# The one route that answers nothing about a map: a nonce for a second launch to sign
+# (`web/access.py`), random by design, so asking it twice says nothing about an order.
+NOT_ABOUT_A_MAP = frozenset({"/api/knock"})
+
 # **The one key that is a measurement rather than an answer**, and the sibling of `WRITTEN`
 # one surface over. `/api/search`, `/api/changes`, `/api/filechanges` and
 # `/api/anomalychanges` each report how long they took, so each of them differs between
@@ -735,7 +739,7 @@ def ask_all(program: Path, plan: dict[str, list[dict[str, list[str]]]]) -> dict[
     try:
         out: dict[str, str] = {}
         for route in sorted(_Handler.ROUTES):
-            if route in NOT_JSON:
+            if route in NOT_JSON or route in NOT_ABOUT_A_MAP:
                 continue
             for query in plan.get(route, [{}]):
                 key = route + ("?" + urlencode(query, doseq=True) if query else "")

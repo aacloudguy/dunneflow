@@ -291,11 +291,24 @@ folder.
 
 ---
 
+## "This page is not unlocked"
+
+The dashboard answers only a browser tab that DunneFlow itself opened. A tab opened by
+typing or bookmarking the address, or one left over from before the server was restarted,
+shows this sentence and nothing else. It is how other accounts and other programs on the
+same machine are kept away from your maps.
+
+**What to do.** Start DunneFlow again, or run `dunneflow serve` again. If a server is
+already running on those maps it is not started twice: a new tab is opened on the one that
+is there. With `--no-open`, `serve` prints an address that works once.
+
+---
+
 ## "409" from a cold server
 
 If a request arrives before any map is open, the server refuses with a 409 and a sentence
-saying so, rather than answering out of nothing. You will normally see this only if you
-have bookmarked a dashboard URL and come back to a freshly started server.
+saying so, rather than answering out of nothing. You will normally see this only if a
+tab left open on a program outlives the program being closed in another one.
 
 **What to do.** Go to `/start` and open a program.
 

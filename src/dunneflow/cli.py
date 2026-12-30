@@ -750,8 +750,9 @@ def _settled(target: Path, pkg_root: Path, found: list[Path], *, docs_moved: boo
     """Where the climb settled, when it settled above the directory analysed. Else nothing.
 
     **BACKLOG 12, and the half of it that needed no guess.** Without `--part-of` the climb
-    for a manifest has no ceiling, and inventing one would be a rule with no evidence behind
-    it. What it can always do is *say what it did*: the tree's name and, unless `--docs` or
+    for a manifest had no ceiling until 2026-12-30, when it was given the tree's own
+    repository (`manifests.repository_ceiling`). What it can always do is *say what it
+    did*: the tree's name and, unless `--docs` or
     `--no-docs` decided otherwise, the documentation root both come from where it stopped,
     and a run that took them from four levels up said nothing at all (design rule 1).
 
@@ -865,11 +866,31 @@ def _analyze(args: argparse.Namespace, run: list[runstate.RunState]) -> int:
     # Developer directory from a part of Unreal -- four levels above the tree, on a stray
     # `package.json` -- and took the document root and the tree's name with it. See
     # `find_package_root`.
-    pkg_root, root_manifests = manifests.find_package_root(target, part_of)
+    #
+    # **Without `--part-of` the ceiling is the tree's own repository** (2026-12-30), and a
+    # tree in none is its own. A manifest above that is said and not taken.
+    ceiling = part_of or manifests.repository_ceiling(target)
+    pkg_root, root_manifests = manifests.find_package_root(target, ceiling)
     settled = _settled(target, pkg_root, root_manifests,
                        docs_moved=not (args.no_docs or args.docs))
     if settled:
         _emit(settled[0].upper() + settled[1:] + ".")
+    if part_of is None and not root_manifests:
+        up, names = manifests.manifests_above(ceiling)
+        if up:
+            # In levels and file names, never a path (rule 60), as `_settled` is. And *in*
+            # `settled`, which is the one sentence about the climb that reaches
+            # `--progress-json` and the analyse dialog: said only on stderr, the reader who
+            # started this from the page would never be told.
+            one = len(names) == 1
+            above = ("this repository" if (ceiling / ".git").exists()
+                     else "this tree, which is in no repository")
+            settled = (f"{', '.join(names)} {'is' if one else 'are'} {up} "
+                       f"level{'' if up == 1 else 's'} above {above} and "
+                       f"{'was' if one else 'were'} not taken: the tree's name and its "
+                       f"documentation stay inside it — --part-of names a larger tree, "
+                       f"and --docs a documentation root")
+            _emit(settled + ".")
 
     # The leaf that **identifies this tree**, and only the leaf: `target` is an absolute
     # path, and recording it would put one machine's directory layout into a map built to
@@ -2236,7 +2257,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="does this language's reader spell a call expression the way the rules match?")
     icf.add_argument("lang", help="which language's reader to put through the cases")
     icf.set_defaults(func=cmd_ingest_conform)
+
+    # --- the server's own helper -------------------------------------------- #
+    # Not a command anybody types. A search by regular expression is matched by a second
+    # copy of this program so that it can be stopped (`web/rematch.py`), and a frozen
+    # build can only be started again through its own commands (`runtime.self_argv`).
+    ml = sub.add_parser(
+        "match-lines",
+        help="(the dashboard's own) match lines from stdin against a regular expression")
+    ml.set_defaults(func=cmd_match_lines)
     return p
+
+
+def cmd_match_lines(args: argparse.Namespace) -> int:
+    """Answer `web/rematch.py`'s requests on stdin until the pipe closes."""
+    from .web import rematch
+
+    return rematch.serve()
 
 
 def cmd_ingest_schema(args: argparse.Namespace) -> int:
@@ -2456,7 +2493,6 @@ def cmd_migrate(args: argparse.Namespace) -> int:
 
 def cmd_serve(args: argparse.Namespace) -> int:
     """Open the map. Read-only throughout -- serving can never damage what it shows."""
-    import webbrowser
 
     from .web.serve import already_serving, serve, where
     # The root when nobody said, on `_out_root`'s argument one command over: a
@@ -2510,9 +2546,10 @@ def cmd_serve(args: argparse.Namespace) -> int:
     # rather than to any process that happens to hold the port (`already_serving`).
     running = already_serving(args.port, where(given)[1])
     if running is not None:
-        _emit(f"DunneFlow is already reading these maps at {running} — opening that")
-        if not args.no_open:
-            webbrowser.open(running)
+        _emit(f"DunneFlow is already reading these maps at {running.url} — opening that")
+        from .web.access import open_page, unlock_url
+        if args.no_open or not open_page(running.url, running.ticket):
+            _emit(f"open {unlock_url(running.url, running.ticket)}  (once, within a minute)")
         return 0
     try:
         serve(given, port=args.port,

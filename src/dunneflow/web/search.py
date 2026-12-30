@@ -46,7 +46,7 @@ from typing import Any
 
 from ..sourcedb import SourceStore
 from ..store import Store
-from . import queries
+from . import queries, rematch
 from .code import _link_spans, _margin, _rows
 
 # What a search will open by itself, and it is the same number the routine list uses for
@@ -139,20 +139,29 @@ def search_files(store: Store, source: SourceStore | None, q: str, *,
 
     rows: list[dict[str, Any]] = []
     total = scanned = lines_seen = 0
-    bodies: set[str] = set()
-    search = pattern.search
-    for path, content_hash, lines in source.bodies(revision=revision):
-        scanned += 1
-        lines_seen += len(lines)
-        bodies.add(content_hash)
-        hits = [i for i, text in enumerate(lines, 1) if search(text)]
-        if not hits:
-            continue
-        total += len(hits)
-        rows.append({
-            "path": path,
-            "module": modules.get(path, ""), "n": len(hits), "first": hits[0],
-        })
+    # By body, so a file held at fifty paths is matched once -- and, for a regular
+    # expression, crosses to the helper once (`rematch`).
+    by_body: dict[str, list[int]] = {}
+    try:
+        with rematch.matching(pattern, regex=regex) as match:
+            for path, content_hash, lines in source.bodies(revision=revision):
+                scanned += 1
+                lines_seen += len(lines)
+                hits = by_body.get(content_hash)
+                if hits is None:
+                    hits = by_body[content_hash] = match.hits(lines)
+                if not hits:
+                    continue
+                total += len(hits)
+                rows.append({
+                    "path": path,
+                    "module": modules.get(path, ""), "n": len(hits), "first": hits[0],
+                })
+    except rematch.Stopped as err:
+        # A refusal and never a short answer: the rows found before the stop are a search
+        # of part of the program, printed under a count that says it was all of it.
+        return {"ok": False, "q": q, "reason": str(err)}
+    bodies = by_body
 
     # Most matches first, then by path. A reader searching a word wants the file that is
     # *about* it, and on Lictores that is the file the count puts at the top -- the same
@@ -233,7 +242,12 @@ def search_in_file(store: Store, source: SourceStore | None, q: str, asked: str,
     except BadPattern as err:
         return {"ok": False, "q": q, "file": full, "reason": str(err)}
 
-    hits = [n for n, text in enumerate(lines, 1) if pattern.search(text)]
+    try:
+        with rematch.matching(pattern, regex=regex) as match:
+            marked = dict(match.marked(lines))
+    except rematch.Stopped as err:
+        return {"ok": False, "q": q, "file": full, "reason": str(err)}
+    hits = sorted(marked)
     if not hits:
         return {"ok": True, "q": q, "file": full,
                 "n": 0, "hits": [], "ms": round((time.perf_counter() - started) * 1000, 1)}
@@ -272,8 +286,7 @@ def search_in_file(store: Store, source: SourceStore | None, q: str, asked: str,
             # position, and a mark with no text under it is a highlight over the character
             # beside it -- inventing a position, which is the same thing rule 1 refuses
             # when a call site has no column.
-            "at": [[m.start() + 1, m.end() - m.start()]
-                   for m in pattern.finditer(lines[n - 1]) if m.end() > m.start()],
+            "at": marked[n],
             "links": by_line.get(n, []),
             "marks": marks_by_line.get(n, []),
             "in": None if where is None else {

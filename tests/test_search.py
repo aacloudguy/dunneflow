@@ -448,3 +448,53 @@ def test_a_body_read_three_ways_is_the_same_body(tmp_path: Path) -> None:
     assert src.lines("/p/x.py", 2, 3) == [(2, "beta"), (3, "gamma")]
     assert src.path_lines("/p/missing.py") is None
     assert src.text("/p/missing.py") is None
+
+
+# -- a regular expression is matched where it can be stopped ----------------- #
+
+def test_a_regular_expression_gives_the_answer_a_literal_search_would(
+        analyzed: Store, sidecar: SourceStore) -> None:
+    """Rule 13 across the pipe. A regex is matched by a second process (`rematch`), and the
+    count on a file row and the marks under it must still be the ones this process would
+    have made: asked of a needle with nothing in it but letters, both ways."""
+    here = search_files(analyzed, sidecar, "def")
+    there = search_files(analyzed, sidecar, "def", regex=True)
+    assert here["ok"] and there["ok"] and here["total"] > 0
+    assert there["rows"] == here["rows"] and there["total"] == here["total"]
+    assert there["bodies"] == here["bodies"]
+    path = str(here["rows"][0]["path"])
+    one = search_in_file(analyzed, sidecar, "def", path)
+    two = search_in_file(analyzed, sidecar, "def", path, regex=True)
+    assert [(h["line"], h["at"]) for h in two["hits"]] == [
+        (h["line"], h["at"]) for h in one["hits"]]
+    # A pattern that can match nothing at all is still a line that matched, with no mark.
+    empty = search_in_file(analyzed, sidecar, "x*", path, regex=True)
+    assert empty["n"] == empty["lines"]
+
+
+def test_a_regular_expression_that_does_not_finish_is_stopped_and_said(
+        analyzed: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`re` cannot be interrupted, so the thread that ran `(a+)+$` against forty `a`s and a
+    `b` was gone until the server was restarted. It is a helper process that is stopped
+    now, and the answer is a refusal that says so -- never the rows found before the stop,
+    which would be a search of part of the program under a count that says all of it."""
+    import time
+
+    from dunneflow.web import rematch
+
+    src = SourceStore(tmp_path / "slow.db")
+    body = "ok = 1\n" + "a" * 40 + "b\n"
+    files = [str(r["path"]) for r in analyzed.query("SELECT path FROM files", ())]
+    src.add_blob(body, hash_source(body))
+    src.map_path(files[0], hash_source(body), lang="python")
+    src.commit()
+    monkeypatch.setattr(rematch, "LIMIT_S", 1.5)
+    began = time.monotonic()
+    out = search_files(analyzed, src, "(a+)+$", regex=True)
+    assert time.monotonic() - began < 8
+    assert out["ok"] is False and "rows" not in out
+    assert "stopped after 1.5 seconds" in out["reason"]
+    one = search_in_file(analyzed, src, "(a+)+$", files[0], regex=True)
+    assert one["ok"] is False and "stopped after" in one["reason"]
+    # And the next search is answered: nothing of the stopped one is left holding anything.
+    assert search_files(analyzed, src, "ok", regex=True)["total"] == 1

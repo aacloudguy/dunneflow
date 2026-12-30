@@ -30,7 +30,7 @@ from dunneflow.render.index import render_index
 from dunneflow.render.snapshot import mapless, render_maps, render_snapshot
 from dunneflow.store import Store, UnfinishedMapError
 from dunneflow.web.serve import _Handler, _Live, _unfinished_choice, where
-from tests.test_cold_start import _get, _make_program, _post
+from tests.test_cold_start import ACCESS, _get, _make_program, _post
 from tests.test_snapshot_render import REV_A, _graph
 
 
@@ -242,7 +242,7 @@ def test_the_page_sends_the_setting_and_about_carries_the_warning(
 
     out_dir, out_root = where(root)
     live = _Live(out_dir / "source.db", out_dir, out_root)
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(_Handler, live=live))
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(_Handler, live=live, access=ACCESS))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
     try:

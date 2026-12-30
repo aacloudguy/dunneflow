@@ -31,6 +31,20 @@ could cause one and time it, and `/api/search` runs over the program's source.
 Every answer carries a content security policy that loads script from this server alone,
 and no request body over 1 MiB is read. `tests/test_cold_start.py` holds each refusal.
 
+**And it answers one account's browser, not the machine** (2026-12-30, `web/access.py`).
+Every route outside `_Handler.OPEN_TO_ALL` needs `X-DunneFlow-Token`, and that list is of
+exceptions so a new route is locked by default. `serve` mints a one-time ticket and hands
+it to the browser through a 0600 file (`access.open_page`); `static/access.js`, the first
+script on both pages, trades it at `/api/unlock` for a token it keeps in `sessionStorage`
+and adds to every `fetch`. A second launch signs a nonce from `/api/knock` with the owner
+key and is given a ticket and the root by `/api/ticket` (`already_serving`): the key never
+crosses a socket. Tickets, tokens and nonces live in the server process and die with it.
+`tests/test_access.py` asks every route in both tables without a token.
+
+**A search by regular expression is matched in a second process** (`web/rematch.py`,
+started as the hidden command `match-lines`), because `re` cannot be interrupted and a
+process can be stopped. The text stays in the server and crosses a line at a time.
+
 **`mcp` is the second surface over the same stores, and it is `serve`'s shape without a
 browser.** `dunneflow mcp` speaks JSON-RPC 2.0 over stdin and stdout — hand-written against
 the standard library, because the official `mcp` SDK needs `pydantic-core` and there is no

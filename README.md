@@ -259,8 +259,9 @@ Stated here rather than left to be found:
   handed in as a parameter. (A `const` holding the global `fetch` is followed.) A NETWORK
   count means *what this program calls*, not everything it causes.
 - **A subdirectory analysed on its own**, without `--part-of`, looks upward for its package
-  root and documentation, and can settle further up than you meant. The run says where it
-  settled and how many levels up, so it is never a surprise.
+  root and documentation, as far as the top of the repository it is in and no further. The
+  run says where it settled and how many levels up, and names a manifest above the
+  repository that it did not take. A directory in no repository looks nowhere but itself.
 
 The full list, each with where it came from and why it stands, is the stated residues in
 [`BACKLOG.md`](BACKLOG.md).

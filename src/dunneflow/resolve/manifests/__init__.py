@@ -49,7 +49,8 @@ from .records import ManifestEntry, ManifestReading, Provider, TargetKind
 
 __all__ = [
     "MANIFEST_FILES", "PROVIDERS", "ManifestEntry", "ManifestReading", "ManifestStats",
-    "Provider", "TargetKind", "disagree", "find_package_root", "names_a_manifest",
+    "Provider", "TargetKind", "disagree", "find_package_root", "manifests_above",
+    "names_a_manifest", "repository_ceiling",
     "read", "read_all", "residue", "summary", "versions",
 ]
 
@@ -96,6 +97,49 @@ def names_a_manifest(filenames: Iterable[str]) -> bool:
     return any(fn in MANIFEST_FILES for fn in filenames)
 
 
+def repository_ceiling(target: Path, home: Path | None = None) -> Path:
+    """Where the climb for a manifest stops when nobody said: the tree's own repository.
+
+    **The stopping condition `find_package_root` said it had no evidence for**, decided by
+    Tom on 2026-12-30 after a security review asked what the climb could be made to read.
+    It reads documents from wherever it settles, so a stray `package.json` in a home
+    directory made every document under that home part of a program's map, and a tree
+    somebody else laid out chooses what is above it only as far as the checkout goes.
+
+    The nearest directory at or above `target` that holds a `.git` -- a directory in a
+    clone, a file in a worktree or a submodule -- is the ceiling: a manifest above a
+    repository's own root is not that repository's. **Never the home directory or anything
+    above it**, whatever is there: a home kept under version control is still not a
+    program. And **a tree in no repository is its own ceiling**, because nothing says
+    where it ends, which was the whole of the difficulty.
+
+    `--part-of` still names a ceiling outright and is asked first by the caller.
+    """
+    home = (home or Path.home()).resolve()
+    for candidate in (target, *target.parents):
+        if candidate != target and (candidate == home or candidate in home.parents):
+            break
+        if (candidate / ".git").exists():
+            return candidate
+    return target
+
+
+def manifests_above(ceiling: Path, limit: int = 12) -> tuple[int, list[str]]:
+    """The nearest manifest *above* a ceiling: how many levels up, and the file names.
+
+    Asked only to be said (design rule 1): a climb that used to take a name and a
+    documentation root from up there now does not, and a reader who relied on it has to be
+    told which flag puts it back. Bounded, because it is a courtesy and not a search.
+    """
+    for up, candidate in enumerate(ceiling.parents, start=1):
+        if up > limit:
+            break
+        found = sorted(n for n in MANIFEST_FILES if (candidate / n).is_file())
+        if found:
+            return up, found
+    return 0, []
+
+
 def find_package_root(target: Path, ceiling: Path | None = None) -> tuple[Path, list[Path]]:
     """The nearest ancestor holding **any** manifest, and every manifest at that level.
 
@@ -122,9 +166,11 @@ def find_package_root(target: Path, ceiling: Path | None = None) -> tuple[Path, 
     else's vocabulary. It cost about 205 s a part, which over 85 parts is most of a
     327-minute run.
 
-    `None` keeps the unbounded climb, which is what a whole-program analysis wants and
-    what rule 64 was minted on: `.../comitia-2026-08-26/src` really does belong to the
-    `pyproject.toml` one level up. **`analyze --part-of <tree>` supplies the ceiling**,
+    `None` keeps the unbounded climb, and since 2026-12-30 **`analyze` never passes it**:
+    without `--part-of` the ceiling is `repository_ceiling`. Rule 64 was minted on a climb
+    of one level inside a clone, which that still makes: `.../comitia-2026-08-26/src`
+    really does belong to the `pyproject.toml` one level up. **`analyze --part-of <tree>`
+    supplies the ceiling**,
     because a part of a tree cannot belong to a package above that tree -- that is what
     being a part means. The general case, an `analyze` of a bare subdirectory with no
     `--part-of`, still climbs without one and is stated in `BACKLOG.md`: nothing in the

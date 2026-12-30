@@ -146,6 +146,77 @@ def test_a_climb_with_no_ceiling_leaves_the_tree_and_answers_anyway(tmp_path):
     assert found_root == part and found == []
 
 
+def test_without_being_told_the_climb_stops_at_the_tree_s_own_repository(tmp_path):
+    """The stopping condition rule 108's test above says `analyze` did not have, decided
+    2026-12-30: the nearest `.git` at or above the tree, never the home directory or
+    anything above it, and the tree itself when it is in no repository.
+
+    A security review asked what the climb could be made to read, and the answer was every
+    document under whichever directory above the tree held a manifest: a stray
+    `package.json` in a home directory made that the home directory."""
+    home = tmp_path / "home"
+    dev = home / "developer"
+    repo = dev / "repo"
+    src = repo / "pkg" / "src"
+    src.mkdir(parents=True)
+    (repo / ".git").mkdir()
+    (repo / "pyproject.toml").write_text("[project]\nname = 'r'\n", encoding="utf-8")
+    (dev / "package.json").write_text('{"name": "stray"}', encoding="utf-8")
+    (home / "package.json").write_text('{"name": "stray"}', encoding="utf-8")
+
+    # Inside a clone, rule 64's own climb is still made, and stops at the clone.
+    ceiling = manifests.repository_ceiling(src, home)
+    assert ceiling == repo
+    assert manifests.find_package_root(src, ceiling)[0] == repo
+    # A worktree and a submodule have a `.git` that is a file.
+    (repo / ".git").rmdir()
+    (repo / ".git").write_text("gitdir: elsewhere\n", encoding="utf-8")
+    assert manifests.repository_ceiling(src, home) == repo
+
+    # In no repository, the tree is its own ceiling, and what is above is said.
+    loose = dev / "loose" / "src"
+    loose.mkdir(parents=True)
+    ceiling = manifests.repository_ceiling(loose, home)
+    assert ceiling == loose
+    assert manifests.find_package_root(loose, ceiling) == (loose, [])
+    assert manifests.manifests_above(ceiling) == (2, ["package.json"])
+
+    # A home under version control is not a program: the climb never reaches it.
+    (home / ".git").mkdir()
+    assert manifests.repository_ceiling(loose, home) == loose
+    # Analysing the home directory itself is still allowed to be what was asked for.
+    assert manifests.repository_ceiling(home, home) == home
+
+
+def test_analyze_says_which_manifest_above_the_tree_it_did_not_take(tmp_path, capsys):
+    """Design rule 1. The climb used to take a name and a documentation root from up there,
+    and a reader who relied on that has to be told which flag puts it back. And no document
+    from above the tree is in the map."""
+    from dunneflow import revisions
+    from dunneflow.cli import main
+    from dunneflow.docstore import DocStore
+
+    outer = tmp_path / "outer"
+    tree = outer / "tree"
+    tree.mkdir(parents=True)
+    (outer / "package.json").write_text('{"name": "stray"}', encoding="utf-8")
+    (outer / "SECRET.md").write_text("# Not this program\n\nNothing of it.\n", encoding="utf-8")
+    (tree / "a.py").write_text("def a():\n    return 1\n", encoding="utf-8")
+    (tree / "README.md").write_text("# Tree\n\nIts own.\n", encoding="utf-8")
+    out = tmp_path / "out"
+    assert main(["analyze", str(tree), "--name", "t", "--output", str(out)]) == 0
+    said = capsys.readouterr().err
+    assert "package.json is 1 level above this tree, which is in no repository" in said
+    assert "--part-of" in said
+    docs = next(iter(revisions.known(out / "t", revisions.DOCS)))
+    store = DocStore(docs, writable=False)
+    try:
+        paths = [str(r[0]) for r in store.conn.execute("SELECT path FROM documents")]
+    finally:
+        store.close()
+    assert paths == ["README.md"], paths
+
+
 def test_a_ceiling_does_not_hide_a_manifest_at_or_below_it(tmp_path):
     """The bound stops the climb; it does not change what the climb finds on the way.
 

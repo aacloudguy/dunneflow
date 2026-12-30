@@ -30,13 +30,12 @@ import sys
 import threading
 import time
 import urllib.request
-import webbrowser
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import parse_qs
 
 from .. import macapp, revisions, runstate, runtime
@@ -67,6 +66,16 @@ from . import (
     queries,
     roots,
     table,
+)
+from .access import HEADER as ACCESS_HEADER
+from .access import (
+    PRINTED_TICKET_S,
+    PROOF_HEADER,
+    Access,
+    open_page,
+    owner_key,
+    proof,
+    unlock_url,
 )
 from .code import build_file, build_files
 from .corpus import build_corpus, build_document, serving
@@ -1679,7 +1688,11 @@ class _Handler(BaseHTTPRequestHandler):
     # The interpreter's version is nobody's business who has not opened the page.
     sys_version = ""
 
-    def __init__(self, *args: Any, live: _Live, **kw: Any) -> None:
+    def __init__(self, *args: Any, live: _Live, access: Access, **kw: Any) -> None:
+        # Required, and never defaulted to "anybody": a handler built without one would be
+        # a server that answers every account on the machine and looks exactly like one
+        # that does not (rule 49). See `web/access.py`.
+        self._access = access
         # The base is not held here. It used to be -- the payload arrived as a
         # constructor argument, from a local in `serve()` -- and that was one truth in two
         # places the moment a base could be switched. `_Live.current` owns every part of
@@ -3841,6 +3854,7 @@ class _Handler(BaseHTTPRequestHandler):
         "/api/base": "_r_base",
         "/api/programs": "_r_programs",
         "/start": "_r_start",
+        "/api/knock": "_r_knock",
         "/api/root": "_r_root",
         "/api/analysis": "_r_analysis",
         "/api/about": "_r_about",
@@ -3869,6 +3883,10 @@ class _Handler(BaseHTTPRequestHandler):
         # other brings the Finder forward. Neither is a thing a prefetch may do.
         "/api/pickdir": "_p_pickdir",
         "/api/reveal": "_p_reveal",
+        # How a browser gets in, and how a second launch asks for the way in. Both take
+        # what they are given in headers, never the query string. See `web/access.py`.
+        "/api/unlock": "_p_unlock",
+        "/api/ticket": "_p_ticket",
     }
 
     # Served directories, checked in order. Kept beside the route table rather than
@@ -3898,9 +3916,12 @@ class _Handler(BaseHTTPRequestHandler):
         # and `/` already agrees with it. Never a base's business (rule 20's neighbourhood:
         # this reads a file and decides nothing).
         "/start",
+        "/api/knock",           # a second launch asks before it knows what is open
     })
 
     POST_WITHOUT_BASE: frozenset[str] = frozenset({
+        "/api/unlock",          # the page unlocks before it asks what is open
+        "/api/ticket",
         "/api/program",         # opening the first one is the same route as a switch
         "/api/analyze",
         "/api/analyze/stop",
@@ -3972,6 +3993,26 @@ class _Handler(BaseHTTPRequestHandler):
     # not a browser's -- `curl`, a test, `already_serving` -- and has nothing to leak to.
     PAGES = frozenset({"/", "/index.html", "/start"})
 
+    # **What is answered without a token**, and it is a list of exceptions for the reason
+    # `GET_WITHOUT_BASE` is: a route added tomorrow is locked by default. The two pages are
+    # files with no map in them (`_r_index` chooses between them by whether anything is
+    # open, and that one bit is all they say); `/static/` and `/vendor/` are this tool's
+    # own published scripts; `/api/unlock` and `/api/ticket` are how a token is come by and
+    # each asks for a secret of its own; `/api/knock` hands out a nonce.
+    OPEN_TO_ALL = frozenset({"/", "/index.html", "/start", "/favicon.ico",
+                             "/api/unlock", "/api/knock", "/api/ticket"})
+
+    def _locked(self, raw: str) -> bool:
+        if raw in self.OPEN_TO_ALL or any(raw.startswith(p) for p, _ in self.TREES):
+            return False
+        if self._access.allows(self.headers.get(ACCESS_HEADER) or ""):
+            return False
+        # 401 and JSON, which `access.js` reads: the page says how to get back in.
+        self._json({"locked": "This page is not unlocked. DunneFlow answers only the "
+                              "browser tab it opened: start DunneFlow again, or run "
+                              "`dunneflow serve` again, and it will open one."}, 401)
+        return True
+
     MAX_BODY = 1 << 20
 
     def _own_hosts(self) -> set[str]:
@@ -3991,7 +4032,7 @@ class _Handler(BaseHTTPRequestHandler):
         site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
         if not acting:
             if site not in ("cross-site", "same-site"):
-                return True
+                return not self._locked(raw)
             mode = (self.headers.get("Sec-Fetch-Mode") or "").strip().lower()
             dest = (self.headers.get("Sec-Fetch-Dest") or "").strip().lower()
             if raw in self.PAGES and mode == "navigate" and dest == "document":
@@ -4009,7 +4050,36 @@ class _Handler(BaseHTTPRequestHandler):
                 "This request would change something, and it did not come from the "
                 "DunneFlow page this server served. Nothing was done.")
             return False
-        return True
+        return not self._locked(raw)
+
+    def _p_unlock(self, q: dict[str, list[str]]) -> None:
+        """A ticket for a token, once. See `web/access.py`."""
+        token = self._access.unlock((self.headers.get("X-DunneFlow-Ticket") or "").strip())
+        if token is None:
+            self._json({"locked": "That ticket is not good: it was used already, or it is "
+                                  "more than a minute old. Start DunneFlow again, or run "
+                                  "`dunneflow serve` again, and it will open a new page."},
+                       401)
+            return
+        self._json({"token": token})
+
+    def _r_knock(self, q: dict[str, list[str]]) -> None:
+        """A nonce for a second launch to sign with the owner key."""
+        self._json({"knock": self._access.knock()})
+
+    def _p_ticket(self, q: dict[str, list[str]]) -> None:
+        """A ticket, and which maps this server reads, for a launch that holds the key.
+
+        The root travels with it because that is what the launch is deciding on
+        (`already_serving`), and it is not said to anybody who has not proved the key: it
+        is a path on this disk.
+        """
+        port = int(self.connection.getsockname()[1])
+        knock = (self.headers.get("X-DunneFlow-Knock") or "").strip()
+        if not self._access.proved(knock, (self.headers.get(PROOF_HEADER) or "").strip(), port):
+            self._json({"locked": "That was not signed with this account's owner key."}, 401)
+            return
+        self._json({"ticket": self._access.ticket(), "root": str(self._live.out_root)})
 
     def end_headers(self) -> None:
         # On every answer, the refusals included: what a browser is told about this page.
@@ -4068,7 +4138,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if length:
             self.rfile.read(length)
-        if not self._may_ask(acting=True):
+        if not self._may_ask(acting=True, raw=raw):
             return
         handler = self.POST_ROUTES.get(raw)
         if handler is None:
@@ -4147,8 +4217,16 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-def already_serving(port: int, out_root: Path) -> str | None:
-    """The URL of a DunneFlow already serving **this same root**, or `None`.
+class Running(NamedTuple):
+    """A DunneFlow that is already serving, and a ticket that opens a page on it."""
+
+    url: str
+    ticket: str
+
+
+def already_serving(port: int, out_root: Path, *,
+                    key: bytes | None = None) -> Running | None:
+    """A DunneFlow already serving **this same root**, and a ticket into it; or `None`.
 
     **The application has no way to say "I am already running", so it has to ask.** A
     double-clicked application gets no Dock running-indicator -- the bundle is a command
@@ -4166,8 +4244,14 @@ def already_serving(port: int, out_root: Path) -> str | None:
     **The same root, and not merely the same program.** A developer serving two output
     roots wants two servers and would be badly served by the second launch silently opening
     the first; a reader double-clicking twice wants one. The root is what tells those apart,
-    so it is what is asked -- `/api/programs` carries it for the start page already, and
-    this needs no route of its own (rule 51).
+    so it is what is asked.
+
+    **Asked with the owner key, and the key is never sent** (2026-12-30). The root is a path
+    on this disk and the page is locked, so this launch has to show it is the reader's own
+    before it is told either. It takes a nonce from `/api/knock`, signs it and the port
+    with the key (`access.proof`), and is handed the root and a ticket by `/api/ticket`.
+    A program squatting on the port learns a signature for a nonce it chose and a port that
+    is its own, which opens nothing.
 
     Answers `None` on anything unexpected. This runs before a server exists and its only job
     is to decide whether to make one; a probe that raised would turn a stale socket into an
@@ -4175,13 +4259,20 @@ def already_serving(port: int, out_root: Path) -> str | None:
     """
     url = f"http://127.0.0.1:{port}/"
     try:
-        with urllib.request.urlopen(f"{url}api/programs", timeout=1.5) as r:  # noqa: S310
+        with urllib.request.urlopen(f"{url}api/knock", timeout=1.5) as r:  # noqa: S310
             # **The header, before the body.** Another program on 8787 could answer JSON
-            # with a `root` in it, and joining that would send the reader somewhere else
-            # entirely. `server_version` is this handler's own name (rule 30 -- what is
-            # asked is identity, never a shape that resembles one).
+            # with a `knock` in it. `server_version` is this handler's own name (rule 30 --
+            # what is asked is identity, never a shape that resembles one).
             if not str(r.headers.get("Server", "")).startswith("DunneFlow"):
                 return None
+            knock = str(json.loads(r.read().decode("utf-8")).get("knock", ""))
+        if not knock:
+            return None
+        ask = urllib.request.Request(  # noqa: S310
+            f"{url}api/ticket", method="POST", data=b"",
+            headers={"X-DunneFlow": "1", "X-DunneFlow-Knock": knock,
+                     PROOF_HEADER: proof(key or owner_key(), knock, port)})
+        with urllib.request.urlopen(ask, timeout=1.5) as r:  # noqa: S310
             said = json.loads(r.read().decode("utf-8"))
     except (OSError, ValueError):
         return None
@@ -4189,7 +4280,10 @@ def already_serving(port: int, out_root: Path) -> str | None:
         theirs = Path(str(said.get("root", ""))).resolve()
     except OSError:
         return None
-    return url if theirs == out_root.resolve() else None
+    ticket = str(said.get("ticket", ""))
+    if not ticket or theirs != out_root.resolve():
+        return None
+    return Running(url, ticket)
 
 
 def _free_port(preferred: int) -> int:
@@ -4214,7 +4308,10 @@ def _run(live: _Live, port: int, open_browser: bool, emit: Any) -> None:
     stores is two places to forget one of them (rule 51).
     """
     port = _free_port(port)
-    handler = partial(_Handler, live=live)
+    # The owner key is made here if this account has never had one, before anything is
+    # bound: a server that could not read its own key could never let its reader in.
+    access = Access(owner_key())
+    handler = partial(_Handler, live=live, access=access)
     httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
     url = f"http://127.0.0.1:{port}/"
     dock = macapp.available()
@@ -4225,7 +4322,19 @@ def _run(live: _Live, port: int, open_browser: bool, emit: Any) -> None:
     # people who ever see it are at a terminal.
     emit(f"serving {url}  ({'quit from the Dock, or ctrl-c' if dock else 'ctrl-c'} to stop)")
     if open_browser:
-        threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+        def show() -> None:
+            # The page is locked, and the way in is a ticket only this account can read
+            # (`access.open_page`). Said to the terminal only when no browser would start.
+            ticket = access.ticket()
+            if not open_page(url, ticket):
+                emit(f"no browser could be started; open {unlock_url(url, ticket)} "
+                     f"within a minute")
+        threading.Timer(0.4, show).start()
+    else:
+        # `--no-open` is somebody who will open it themselves, at their own terminal, so
+        # they are given the address and longer to use it. It works once.
+        emit(f"open {unlock_url(url, access.ticket(lasts=PRINTED_TICKET_S))}  "
+             f"(once, within ten minutes; the bare address is locked)")
 
     def shut() -> None:
         httpd.server_close()

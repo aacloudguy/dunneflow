@@ -777,6 +777,15 @@ const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 function used(key) { state.usage[key] = (state.usage[key] || 0) + 1; }
 
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+/* A count or a line number is whatever the map's SQLite column holds, and a map edited by
+ * hand can hold markup there. `cnt` prints a count with its grouping and `plainNum` a bare
+ * number -- a line, an id, a coordinate, a CSS length -- and neither can print anything
+ * else: what is not a number comes out as 0 from the first and as nothing from the second. */
+const cnt = (v) => (Number(v) || 0).toLocaleString();
+const plainNum = (v) => {
+  const x = typeof v === "number" ? v : (v == null || v === "" ? NaN : Number(v));
+  return Number.isFinite(x) ? String(x) : "";
+};
 
 /* ═══ theme + scale ═══ */
 /* ── collapsible panes ───────────────────────────────────────────────────────────
@@ -2304,8 +2313,8 @@ function routineChangeNote() {
   const w = diffWords();
   const bits = [];
   if (c.only_base) {
-    bits.push(`<b class="tone-${w.base.tone}">${signOf(w.base.tone)}${
-      c.only_base.toLocaleString()}</b> ${esc(w.base.word)}`);
+    bits.push(`<b class="tone-${esc(w.base.tone)}">${signOf(w.base.tone)}${
+      cnt(c.only_base)}</b> ${esc(w.base.word)}`);
   }
   /* In the channel, beside the count above it. This note is the routine lane's own
      summary of the marks below it, so it wears what they wear -- and it was the last of
@@ -2317,20 +2326,20 @@ function routineChangeNote() {
   /* Violet, like the count above it and for the same reason: this is the other half of
      "still here, and different", and the glyph is what says which half. */
   if (c.explained) {
-    bits.push(`<b class="tone-moved">¶ ${c.explained.toLocaleString()}</b> explained
+    bits.push(`<b class="tone-moved">¶ ${cnt(c.explained)}</b> explained
                differently`);
   }
-  if (c.edited) bits.push(`<b>≈ ${c.edited.toLocaleString()}</b> edited only`);
+  if (c.edited) bits.push(`<b>≈ ${cnt(c.edited)}</b> edited only`);
   /* The unchanged are counted out loud. It is the largest number here and the least
      interesting, and leaving it out would make the marked ones read as the whole list. */
-  bits.push(`${c.same.toLocaleString()} unchanged`);
+  bits.push(`${cnt(c.same)} unchanged`);
   /* **Counted and never marked.** A routine only the compared version has is not in this
      list at all -- the list is the base's routines -- so there is no row to put a glyph on,
      and inventing one would name a routine among what this version contains. The same
      argument the code overlay makes about a line whose number belongs to another file
      (rule 1). */
   const other = c.only_compared
-    ? ` · ${c.only_compared.toLocaleString()} ${esc(w.compared.word)} — in
+    ? ` · ${cnt(c.only_compared)} ${esc(w.compared.word)} — in
         ${esc(shortRev)} only, so not listed here`
     : "";
   return `against <code>${esc(shortRev)}</code>: ${bits.join(" · ")}${other}`;
@@ -3852,7 +3861,7 @@ function renderDiagram() {
   const onPlate = state.diagramBox ? String(state.diagramBox).split("|")[0] : c.id;
   const opts = (DIAGRAM || []).map(x =>
     `<option value="${esc(x.id)}" ${x.id === onPlate ? "selected" : ""}>${
-      esc(x.name)} — ${x.boxes} box${x.boxes === 1 ? "" : "es"}</option>`).join("");
+      esc(x.name)} — ${plainNum(x.boxes)} box${x.boxes === 1 ? "" : "es"}</option>`).join("");
   const inside = !!state.diagramBox;
   /* Design rule 1: what is drawn and what it stands for, always. A diagram of 83 boxes over
      487 routines is a fold, and a fold that does not say what it folded is a filter.
@@ -3873,30 +3882,30 @@ function renderDiagram() {
             title="Back out to the whole compartment">‹ out</button>
           <b class="num">${esc(c.name)}</b>` : ""}
       <span class="hint">${inside
-        ? `<b class="num">${c.routines}</b> routine${c.routines === 1 ? "" : "s"} ·
-           <b class="num">${c.inside}</b> flow${c.inside === 1 ? "" : "s"} within ·
-           <b class="num">${c.crossing}</b> crossing to
-           <b class="num">${c.ports}</b> other box${c.ports === 1 ? "" : "es"}`
-        : `<b class="num">${c.boxes}</b> box${c.boxes === 1 ? "" : "es"} over
-           <b class="num">${(c.routines || 0).toLocaleString()}</b> routine${
+        ? `<b class="num">${plainNum(c.routines)}</b> routine${c.routines === 1 ? "" : "s"} ·
+           <b class="num">${plainNum(c.inside)}</b> flow${c.inside === 1 ? "" : "s"} within ·
+           <b class="num">${plainNum(c.crossing)}</b> crossing to
+           <b class="num">${plainNum(c.ports)}</b> other box${c.ports === 1 ? "" : "es"}`
+        : `<b class="num">${plainNum(c.boxes)}</b> box${c.boxes === 1 ? "" : "es"} over
+           <b class="num">${cnt(c.routines || 0)}</b> routine${
              c.routines === 1 ? "" : "s"} ·
-           <b class="num">${c.inside}</b> flow${c.inside === 1 ? "" : "s"} within ·
-           <b class="num">${c.crossing}</b> crossing to
-           <b class="num">${c.ports}</b> other compartment${c.ports === 1 ? "" : "s"}`}${
+           <b class="num">${plainNum(c.inside)}</b> flow${c.inside === 1 ? "" : "s"} within ·
+           <b class="num">${plainNum(c.crossing)}</b> crossing to
+           <b class="num">${plainNum(c.ports)}</b> other compartment${c.ports === 1 ? "" : "s"}`}${
         c.portsDrawn ? "" : ` <span class="muted">(not drawn)</span>`}${
-        c.unlinked ? ` · <b class="num">${c.unlinked}</b> with no flow either way` : ""}${
+        c.unlinked ? ` · <b class="num">${plainNum(c.unlinked)}</b> with no flow either way` : ""}${
         /* **The ways in, and what the arrow bound hid** (rule 8, and design rule 1: a
            filtered picture says what it removed). Drawn at all only because the population
            is small — max 3 per compartment against a port's max of 41 — and the one
            compartment that fans out further says so rather than looking complete. */
         !inside && c.entries
-          ? ` · entered from <b class="num">${c.entries}</b> way${c.entries === 1 ? "" : "s"} in${
-              c.entry_hidden ? `, reaching <b class="num">${c.entered}</b> box${
+          ? ` · entered from <b class="num">${plainNum(c.entries)}</b> way${c.entries === 1 ? "" : "s"} in${
+              c.entry_hidden ? `, reaching <b class="num">${plainNum(c.entered)}</b> box${
                 c.entered === 1 ? "" : "es"} — <b class="num">${
                 c.entered - c.entry_hidden}</b> arrow${
                 c.entered - c.entry_hidden === 1 ? "" : "s"} drawn` : ""}`
           : ""}
-        <span class="muted">· drawn in ${c.drawMs} ms${
+        <span class="muted">· drawn in ${plainNum(c.drawMs)} ms${
         inside ? "" : " · double-click a box to open it"}</span></span>
       ${/* Rule 19's own switch, one level up. Drawn, the crossings connect what was
             disconnected so nothing packs, and in a small compartment they outnumber the
@@ -3931,11 +3940,11 @@ function renderDiagram() {
             dropped once the crossings are on screen, because then it is not true of what
             they are looking at. */""}
       ${state.diagramColour === "role" ? `<span class="dgm-key">
-        <span><i class="dgrole-emits"></i>emits only <b>${c.role_emits ?? 0}</b></span>
+        <span><i class="dgrole-emits"></i>emits only <b>${plainNum(c.role_emits ?? 0)}</b></span>
         <span><i class="dgrole-receives"></i>receives only <b>${
-          c.role_receives ?? 0}</b></span>
-        <span><i class="dgrole-both"></i>both <b>${c.role_both ?? 0}</b></span>
-        <span><i class="dgrole-none"></i>neither <b>${c.role_none ?? 0}</b></span>
+          plainNum(c.role_receives ?? 0)}</b></span>
+        <span><i class="dgrole-both"></i>both <b>${plainNum(c.role_both ?? 0)}</b></span>
+        <span><i class="dgrole-none"></i>neither <b>${plainNum(c.role_none ?? 0)}</b></span>
         ${c.portsDrawn ? "" : `<span class="muted">counts flow that leaves this
           compartment, which is not drawn — turn on <b>show crossings</b> to see
           it</span>`}
@@ -3991,9 +4000,9 @@ function diagramCard(box) {
      starts 106 in `pkg:cli`, and "106 functions" unqualified would read as the second
      number being the first (rule 32). */
   const held = box.kind === "wayin"
-    ? `<div class="hc-sub">starts ${box.holds} routine${box.holds === 1 ? "" : "s"} in this compartment</div>`
+    ? `<div class="hc-sub">starts ${plainNum(box.holds)} routine${box.holds === 1 ? "" : "s"} in this compartment</div>`
     : box.holds
-      ? `<div class="hc-sub">${box.holds} ${box.kind === "class" ? "methods" : "functions"}</div>`
+      ? `<div class="hc-sub">${plainNum(box.holds)} ${box.kind === "class" ? "methods" : "functions"}</div>`
       : "";
   const names = (box.members || []).slice(0, DGM_CARD_NAMES)
     .map(id => (diagramNow.names || {})[id] || id.split(".").slice(-1)[0]);
@@ -4031,7 +4040,7 @@ function diagramEdgeCard(e) {
         esc((b && b.label) || e.to)}</b>
       <span class="kind-tag">${esc((e.kinds || []).map(k => what[k] || k).join(" + "))}</span>
     </div>
-    <div class="hc-sub">${e.weight} along it${e.crosses
+    <div class="hc-sub">${plainNum(e.weight)} along it${e.crosses
       ? " \u00b7 crosses to another compartment" : ""}</div>
     <div class="hint">Click to see what flows here.</div>`;
 }
@@ -4931,7 +4940,7 @@ async function openWayIn(name, inside) {
  * tree of 107 commands, and picking one of them is the thing a reader came to do. */
 function wayInCmdRow(c) {
   const where = c.file
-    ? `<span class="mono" title="${esc(c.file)}">${esc(srcShort(c.file))}${c.line ? `:${c.line}` : ""}</span>`
+    ? `<span class="mono" title="${esc(c.file)}">${esc(srcShort(c.file))}${c.line ? `:${plainNum(c.line)}` : ""}</span>`
     : `<span class="hint">no definition site recorded</span>`;
   return `
     <button class="wirow" data-navid="${esc(c.node)}" data-nav="routine">
@@ -4986,14 +4995,14 @@ function viewWayIn() {
 
     <section class="panel">
       <div class="panel-head"><h2>What it starts</h2>
-        <span class="hint">${Number(e.reach || 0).toLocaleString()} routines reachable</span></div>
+        <span class="hint">${cnt(e.reach || 0)} routines reachable</span></div>
       <div class="panel-body">
         <div class="wifacts">
           <span class="k">kind</span><span>${esc(e.kind)}</span>
-          <span class="k">starts</span><span>${Number(e.starts || 0).toLocaleString()} routine${e.starts === 1 ? "" : "s"} across ${Number(e.files || 0).toLocaleString()} file${e.files === 1 ? "" : "s"}</span>
+          <span class="k">starts</span><span>${cnt(e.starts || 0)} routine${e.starts === 1 ? "" : "s"} across ${cnt(e.files || 0)} file${e.files === 1 ? "" : "s"}</span>
           <span class="k">touches</span><span>${esc(e.touches || "—")}</span>
           <span class="k">where</span><span>${e.where && e.where.file
-            ? `<span class="mono">${esc(e.where.file)}${e.where.line ? `:${e.where.line}` : ""}</span>`
+            ? `<span class="mono">${esc(e.where.file)}${e.where.line ? `:${plainNum(e.where.line)}` : ""}</span>`
             : `<span class="hint">${e.app
                 ? "this name is an application object, not a routine — it has no definition site of its own"
                 : "no definition site recorded"}</span>`}</span>
@@ -5012,11 +5021,11 @@ function viewWayIn() {
           sub-applications — a group that says <b>0</b> really is registered and empty.</p>
         ${groups.map(g => `
           <button class="wirow" data-wigroup="${esc(g.child_id)}"
-                  title="Open ${esc(g.name)} \u2014 the ${g.commands} command${g.commands === 1 ? "" : "s"} it holds">
+                  title="Open ${esc(g.name)} \u2014 the ${plainNum(g.commands)} command${g.commands === 1 ? "" : "s"} it holds">
             <span class="winame mono">${esc(g.name)}</span>
-            <span class="wiqual hint">${g.commands.toLocaleString()} command${g.commands === 1 ? "" : "s"}</span>
+            <span class="wiqual hint">${cnt(g.commands)} command${g.commands === 1 ? "" : "s"}</span>
             <span class="wiwhere">${g.file
-              ? `<span class="mono" title="${esc(g.file)}">mounted ${esc(srcShort(g.file))}:${g.line}</span>`
+              ? `<span class="mono" title="${esc(g.file)}">mounted ${esc(srcShort(g.file))}:${plainNum(g.line)}</span>`
               : `<span class="hint">mount site not recorded</span>`}</span>
           </button>`).join("")}
       </div>
@@ -5029,7 +5038,7 @@ function viewWayIn() {
         ${cmds.length ? cmds.map(wayInCmdRow).join("")
           : `<p class="hint">Nothing is attached directly to this application — every command
              it has is inside one of the sub-applications above.</p>`}
-        ${e.unlisted ? `<div class="provfoot"><b>${Number(e.unlisted).toLocaleString()}</b>
+        ${e.unlisted ? `<div class="provfoot"><b>${cnt(e.unlisted)}</b>
           of the routines this way in starts are named by neither a command nor a
           sub-application above. That is a registration idiom DunneFlow followed far enough
           to count and not far enough to name — a limitation of this tool rather than of the
@@ -5081,8 +5090,8 @@ function wayInWhat(e) {
     return `${esc(e.evidence || "")} · <span class="hint">${esc(e.why || "")}; any of them may be what runs</span>`;
   }
   const where = e.where && e.where.file
-    ? `<span class="mono">${esc(srcShort(e.where.file))}${e.where.line ? `:${e.where.line}` : ""}</span>`
-    : (e.app ? `<span class="hint">starts ${Number(e.starts || 0).toLocaleString()} routines across ${Number(e.files || 0).toLocaleString()} files</span>` : "");
+    ? `<span class="mono">${esc(srcShort(e.where.file))}${e.where.line ? `:${plainNum(e.where.line)}` : ""}</span>`
+    : (e.app ? `<span class="hint">starts ${cnt(e.starts || 0)} routines across ${cnt(e.files || 0)} files</span>` : "");
   const alias = (e.aliases && e.aliases.length)
     ? ` · <span class="hint">also detected as ${esc(e.aliases.slice(0, 2).join(", "))}${e.aliases.length > 2 ? ` +${e.aliases.length - 2}` : ""}</span>`
     : "";
@@ -5099,7 +5108,7 @@ function viewCover() {
   }
   const max = ENTRYPOINTS[0].reach;
   const st = STATS || {};
-  const num = (v) => (v === null || v === undefined) ? null : Number(v).toLocaleString();
+  const num = (v) => (v === null || v === undefined) ? null : cnt(v);
   /* Lines come from the source sidecar, so they are absent when the map was made with
      `--no-source` or handed over without it. Absent is said out loud rather than guessed
      at from file sizes: a number the reader cannot check is worse than no number. */
@@ -5135,7 +5144,7 @@ function viewCover() {
                 </span>
                 <span class="rank-what">${wayInWhat(e)}</span>
               </span>
-              <span class="rank-reach num">${e.reach.toLocaleString()}</span>
+              <span class="rank-reach num">${cnt(e.reach)}</span>
               <span class="bar"><i style="width:${Math.max(2, (e.reach / max) * 100)}%"></i></span>
             </button>`).join("")}
         </div>
@@ -5145,13 +5154,13 @@ function viewCover() {
     <div style="display:flex;flex-direction:column;gap:.875rem">
       <section class="panel">
         <div class="panel-head"><h2>What it touches</h2><span class="hint">${
-          BOUNDARIES.reduce((a, b) => a + b.n, 0).toLocaleString()}</span></div>
+          cnt(BOUNDARIES.reduce((a, b) => a + b.n, 0))}</span></div>
         <div class="panel-body">
           ${BOUNDARIES.map(b => `
             <div class="bkrow">
               <span class="gl" aria-hidden="true">${BKIND_GLYPH[b.kind] || "◦"}</span>
               <span>${esc(b.kind)}</span>
-              <span class="n">${b.n.toLocaleString()}</span>
+              <span class="n">${cnt(b.n)}</span>
               <span class="bar"><i style="width:${(b.n / BOUNDARIES[0].n) * 100}%"></i></span>
             </div>`).join("")}
         </div>
@@ -5163,9 +5172,9 @@ function viewCover() {
           ${[["broken", "Broken"], ["suspect", "Suspect"], ["info", "Informational"]]
             .map(([k, label]) => {
               const n = ((st.anomalies || {})[k]) || 0;
-              return `<button class="sevline sevgo" data-gosev="${k}" ${n ? "" : "disabled"}>
-                <span class="sevdot" style="background:var(--sev-${k})"></span> ${label}
-                <span class="n">${n ? `<span class="sevcount ${k}">${n}</span> \u203a`
+              return `<button class="sevline sevgo" data-gosev="${esc(k)}" ${n ? "" : "disabled"}>
+                <span class="sevdot" style="background:var(--sev-${esc(k)})"></span> ${esc(label)}
+                <span class="n">${n ? `<span class="sevcount ${esc(k)}">${plainNum(n)}</span> \u203a`
                                     : '<span class="n">0</span>'}</span></button>`;
             }).join("")}
           <p style="margin:.5rem 0 0;font-size:.72rem;color:var(--text-muted)">
@@ -5239,7 +5248,7 @@ function viewGraph() {
     const x1 = A.x + W, y1 = A.y + H / 2;
     const x2 = B.x,     y2 = B.y + H / 2;
     const mx = (x1 + x2) / 2;
-    return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+    return `M${plainNum(x1)},${plainNum(y1)} C${plainNum(mx)},${plainNum(y1)} ${plainNum(mx)},${plainNum(y2)} ${plainNum(x2)},${plainNum(y2)}`;
   };
 
   /* Design rule 19, at this altitude. Two hundred and twenty-eight package connections
@@ -5270,7 +5279,7 @@ function viewGraph() {
         d="${edgePath(e.src, e.dst)}"
         stroke-width="${Math.max(1, Math.min(5, Math.log2(1 + e.weight)))}"
         marker-end="url(#arw)"><title>${esc(e.src)} → ${esc(e.dst)}: ${
-        e.weight.toLocaleString()} calls, ${esc(e.confidence)}</title></path>`).join("");
+        cnt(e.weight)} calls, ${esc(e.confidence)}</title></path>`).join("");
 
   /* Rule 26: an external is not an edge we are unsure of. It gets its own mark and no
      confidence shape -- we are certain the call leaves, we simply cannot see the far end.
@@ -5282,7 +5291,7 @@ function viewGraph() {
   const extEdges = extDrawn.map(e =>
     `<path class="gedge outside" d="${edgePath(e.src, e.dst)}" stroke-width="1.5"
        marker-end="url(#arwx)"><title>${esc(e.src)} → ${esc(e.dst)}: ${
-       e.weight.toLocaleString()} touches</title></path>`).join("");
+       cnt(e.weight)} touches</title></path>`).join("");
 
   const touching = new Set([picked]);
   for (const e of drawn) { touching.add(e.src); touching.add(e.dst); }
@@ -5294,16 +5303,16 @@ function viewGraph() {
        tabindex="0" role="button"
        data-pkgnode="${esc(p.id)}"
        aria-label="${esc(p.id)}${isExt
-         ? `, external system, ${p.hits} touches`
-         : `, ${p.n} routines${p.entry ? ", a way in" : ""}`}">
-      <rect x="${p.x}" y="${p.y}" width="${W}" height="${H}" rx="6"></rect>
-      <text x="${p.x + 12}" y="${p.y + 20}">${esc(p.id)}</text>
-      <text class="sub" x="${p.x + 12}" y="${p.y + 34}">${isExt
+         ? `, external system, ${plainNum(p.hits)} touches`
+         : `, ${plainNum(p.n)} routines${p.entry ? ", a way in" : ""}`}">
+      <rect x="${plainNum(p.x)}" y="${plainNum(p.y)}" width="${plainNum(W)}" height="${plainNum(H)}" rx="6"></rect>
+      <text x="${plainNum(p.x + 12)}" y="${plainNum(p.y + 20)}">${esc(p.id)}</text>
+      <text class="sub" x="${plainNum(p.x + 12)}" y="${plainNum(p.y + 34)}">${isExt
         /* Both counts, each named: the cover's touches, and how many distinct things they
            reach. "endpoints" alone sat beside a cover figure it never equalled (BACKLOG 18). */
-        ? `${p.hits.toLocaleString()} touch${p.hits === 1 ? "" : "es"} · ${
-            p.targets.toLocaleString()} target${p.targets === 1 ? "" : "s"}`
-        : `${p.n.toLocaleString()} routines${p.entry ? " · way in" : ""}`}</text>
+        ? `${cnt(p.hits)} touch${p.hits === 1 ? "" : "es"} · ${
+            cnt(p.targets)} target${p.targets === 1 ? "" : "s"}`
+        : `${cnt(p.n)} routines${p.entry ? " · way in" : ""}`}</text>
     </g>`;
 
   return `
@@ -5315,10 +5324,10 @@ function viewGraph() {
         ? `Showing everything <b>${esc(picked)}</b> touches: <b>${drawn.length}</b>
            connection${drawn.length === 1 ? "" : "s"} and <b>${extDrawn.length}</b>
            boundary${extDrawn.length === 1 ? "" : " kinds"}.
-           <b>${undrawn.toLocaleString()}</b> connections between other packages are not
+           <b>${cnt(undrawn)}</b> connections between other packages are not
            drawn. <button class="linkbtn" data-pkgpick="">Show the spine again</button>`
         : `Drawing the <b>${drawn.length}</b> heaviest connections — the spine.
-           <b>${undrawn.toLocaleString()}</b> lighter ones and all
+           <b>${cnt(undrawn)}</b> lighter ones and all
            <b>${d.ext_edges.length}</b> boundary touches are not drawn: click any package
            to see every connection it has, at any weight.`}
         ${inferredHidden ? ` <b>${inferredHidden}</b> inferred connection${
@@ -5332,7 +5341,7 @@ function viewGraph() {
          grow and shrink with everything else. It scrolls inside its own pane rather than
          being squeezed to fit -- a package box squeezed below legibility is a box nobody
          can read, which is a worse answer than a scrollbar. -->
-    <svg viewBox="0 0 ${d.width} ${d.height}"
+    <svg viewBox="0 0 ${plainNum(d.width)} ${plainNum(d.height)}"
          style="width:${(d.width / 16).toFixed(2)}rem;height:${(d.height / 16).toFixed(2)}rem"
          role="img" aria-label="Package overview: ${d.packages.length} packages in ${
            1 + Math.max(...d.packages.map(p => p.rank))} ranks, reaching ${
@@ -5348,9 +5357,9 @@ function viewGraph() {
         </marker>
       </defs>
       ${showExt && d.boundary_x != null
-        ? `<line class="boundline" x1="${d.boundary_x}" y1="8" x2="${d.boundary_x}"
+        ? `<line class="boundline" x1="${plainNum(d.boundary_x)}" y1="8" x2="${plainNum(d.boundary_x)}"
              y2="${d.height - 8}"></line>
-           <text class="boundlabel" x="${d.boundary_x + 8}" y="20">System boundary</text>`
+           <text class="boundlabel" x="${plainNum(d.boundary_x + 8)}" y="20">System boundary</text>`
         : ""}
       ${edges}${extEdges}
       ${d.packages.map(p => box(p, false)).join("")}
@@ -5434,12 +5443,12 @@ const TABLE_LABELS = { q: "Routine", why: "WHY", fan: "Connections", chg: "Chang
 function viewTable() {
   const cw = state.colWidths;
   const col = (k, label, numeric) =>
-    `<th style="width:${cw[k]}rem" class="${numeric ? "numeric" : ""}" scope="col">
+    `<th style="width:${plainNum(cw[k])}rem" class="${numeric ? "numeric" : ""}" scope="col">
        <span class="thinner">
          <button class="sortbtn" data-sort="${k}"
-                 aria-sort="${state.sortKey === k ? (state.sortAsc ? "ascending" : "descending") : "none"}">${label}${
+                 aria-sort="${state.sortKey === k ? (state.sortAsc ? "ascending" : "descending") : "none"}">${esc(label)}${
            state.sortKey === k ? ` <span class="arrow">${state.sortAsc ? "▲" : "▼"}</span>` : ""}</button>
-         <span class="resizer" data-resize="${k}" role="separator" aria-label="Resize ${label} column"></span>
+         <span class="resizer" data-resize="${k}" role="separator" aria-label="Resize ${esc(label)} column"></span>
        </span>
      </th>`;
 
@@ -5494,7 +5503,7 @@ function viewTable() {
        <button class="linkbtn" data-tablego>Go to it</button>`
     : state.plate
       ? `<span class="tsub-name mono">${breakable(plateName(state.plate))}</span>
-         <span class="tsub-rank">${marked.toLocaleString()} of ${
+         <span class="tsub-rank">${cnt(marked)} of ${
            rows.length.toLocaleString()} rows are on this plate, and marked</span>`
     : state.selected
       /* Selected, and not in this list. A structure, a constant, a boundary and an artefact
@@ -5526,7 +5535,7 @@ function viewTable() {
              return n ? `<p class="hint chgnote">${n}</p>` : ""; })()}
 
   <div class="tablewrap">
-    <table class="grid" style="width:${TABLE_COLS.reduce((n, k) => n + cw[k], 0)}rem">
+    <table class="grid" style="width:${TABLE_COLS.reduce((n, k) => n + Number(cw[k]), 0)}rem">
       <caption class="sr-only">Every routine in ${esc(STATS ? STATS.program : "this program")}</caption>
       <thead><tr>
         ${col("q", TABLE_LABELS.q)}
@@ -5550,7 +5559,7 @@ function viewTable() {
                   for the state that has no glyph. `same` under a comparison and unmarked
                   under no comparison are opposite claims that look identical. */""}
             <td class="chgcell${esc(chg.cls)}"${chg.title ? ` title="${esc(chg.title)}"` : ""}
-              >${chg.glyph || (chg.title ? "\u2014" : "")}</td>
+              >${esc(chg.glyph) || (chg.title ? "\u2014" : "")}</td>
           </tr>`;
         }).join("")}
       </tbody>
@@ -5946,9 +5955,9 @@ function docSection(sec, si) {
      its rows: a heading outside the container would be laid out for all 566. */
   return `<section class="docsec">${(sec.groups || []).map((g, gi) => `
     <section class="docgroup">
-      <h3 class="dochead" id="docg-${si}-${gi}">
+      <h3 class="dochead" id="docg-${plainNum(si)}-${plainNum(gi)}">
         <span class="mono">${esc(g.title || "(none)")}</span>
-        <span class="dochead-n">${(g.count || 0).toLocaleString()}</span>
+        <span class="dochead-n">${cnt(g.count || 0)}</span>
       </h3>
       <table class="grid docgrid">${head}${body(g)}</table>
     </section>`).join("")}</section>`;
@@ -6011,7 +6020,7 @@ function docListBody() {
     <section class="docgroup">
       <h3 class="dochead">
         <span class="mono">${esc(name)}</span>
-        <span class="dochead-n" data-doccount="${esc(name)}">${n.toLocaleString()}</span>
+        <span class="dochead-n" data-doccount="${esc(name)}">${cnt(n)}</span>
       </h3>
       <ul class="doclist">
         ${rows.map(d => `
@@ -6023,9 +6032,9 @@ function docListBody() {
             <span class="dl-path mono">${esc(d.path)}</span>
           </button>
           <span class="dl-meta">
-            <span title="words">${d.words.toLocaleString()}w</span>
-            <span title="headings">${d.headings} §</span>
-            ${d.definitions ? `<span title="definitions the glossary took from it">${d.definitions} def</span>` : ""}
+            <span title="words">${cnt(d.words)}w</span>
+            <span title="headings">${plainNum(d.headings)} §</span>
+            ${d.definitions ? `<span title="definitions the glossary took from it">${plainNum(d.definitions)} def</span>` : ""}
             ${d.duplicateOf ? `<span class="dl-dup" title="a byte-identical copy of ${esc(d.duplicateOf)}">copy</span>` : ""}
             ${d.held ? "" : `<span class="dl-unheld" title="stored without its text">no text</span>`}
           </span>
@@ -6067,8 +6076,8 @@ function docReaderBody() {
       ${heads.length
         ? `<div class="docnav-h">In this document</div>
            <ol>${heads.map(h => `
-             <li class="dn-l${h.level}"><button data-docline="${h.line}"
-               title="line ${h.line}">${esc(h.text)}</button></li>`).join("")}</ol>`
+             <li class="dn-l${plainNum(h.level)}"><button data-docline="${plainNum(h.line)}"
+               title="line ${plainNum(h.line)}">${esc(h.text)}</button></li>`).join("")}</ol>`
         : `<div class="docnav-h">No headings</div>
            <p class="hint">This document declares none, so there is nothing to jump to.
               It is not a failure to read it.</p>`}
@@ -6096,7 +6105,7 @@ function docReaderBody() {
         <summary>${DOCFILE.comments.length} author comment${
           DOCFILE.comments.length === 1 ? "" : "s"}, hidden in the source</summary>
         <ol class="doccommentlist">${DOCFILE.comments.map(c => `
-          <li><button data-docline="${c.line}" title="jump to line ${c.line}">line ${c.line}</button>
+          <li><button data-docline="${plainNum(c.line)}" title="jump to line ${plainNum(c.line)}">line ${plainNum(c.line)}</button>
               <pre class="doctext">${esc(c.text)}</pre></li>`).join("")}</ol>
       </details>` : ""}
       <div class="prose">${DOCFILE.html}</div>
@@ -6188,7 +6197,7 @@ function docSubjectHtml() {
      nothing, and the reader is owed which one it is (design rule 1). */
   if (at < 0) return `<span class="tsub-none">The selection has no row in this document.</span>`;
   return `<span class="tsub-name mono">${esc(labelFor(state.selected) || state.selected)}</span>
-     <span class="tsub-rank">row ${(at + 1).toLocaleString()} of ${all.length.toLocaleString()} in this document</span>
+     <span class="tsub-rank">row ${cnt(at + 1)} of ${all.length.toLocaleString()} in this document</span>
      <button class="linkbtn" data-docgo>Go to it</button>`;
 }
 
@@ -6216,9 +6225,9 @@ const DOC_LANES = [
 function docLaneStrip() {
   const n = (state.docLane === "program" && DOCS && DOCS.total) ? DOCS.total : null;
   return `<nav class="doclanes" role="group" aria-label="Which documents">
-    ${DOC_LANES.map(l => `<button data-doclane="${l.id}"
+    ${DOC_LANES.map(l => `<button data-doclane="${esc(l.id)}"
         aria-pressed="${state.docLane === l.id}" title="${esc(l.blurb)}">${esc(l.label)}${
-        l.id === "program" && n ? ` <span class="tabn">${n.toLocaleString()}</span>` : ""
+        l.id === "program" && n ? ` <span class="tabn">${cnt(n)}</span>` : ""
       }</button>`).join("")}
   </nav>`;
 }
@@ -6374,7 +6383,7 @@ function viewDocProgram() {
       <button class="linkbtn" data-docclose>&lsaquo; all documents</button>
       ${d ? `<h2>${esc(d.title || baseOf(d.path))}</h2>
         <p class="hint"><code class="mono">${esc(d.path)}</code></p>
-        <p class="hint">${esc(d.class)} · ${d.words.toLocaleString()} words ·
+        <p class="hint">${esc(d.class)} · ${cnt(d.words)} words ·
            ${(d.size / 1024).toFixed(1)} KB${
            d.duplicateOf ? ` · a byte-identical copy of <code class="mono">${esc(d.duplicateOf)}</code>` : ""}
            ${(d.errors && d.errors.length)
@@ -6425,7 +6434,7 @@ function viewDocMap() {
     ${open ? `<header class="dochdr">
       <h2>${esc(open.title)}</h2>
       <p class="hint">${esc(open.blurb)}</p>
-      ${rows ? `<p class="hint">All <b>${rows.toLocaleString()}</b> rows — complete, and
+      ${rows ? `<p class="hint">All <b>${cnt(rows)}</b> rows — complete, and
         every one of them a selection. Clicking a row picks it in the stack and the
         inspector, exactly as a navigator row does.</p>` : ""}
     </header>` : ""}
@@ -6646,15 +6655,15 @@ function viewChanges() {
      A tile with nothing to open stays a `div`, so it cannot be tabbed to, hovered, or read
      as live. It is not dimmed: dimming says *not current*, and this says *there are none*. */
   const stat = (n, label, why, tone, key, rows) => {
-    const inside = `<b class="num">${n.toLocaleString()}</b>
-      <span>${label}</span>
-      ${why ? `<span class="hint">${why}</span>` : ""}`;
-    const cls = `chgstat${tone ? " tone-" + tone : ""}`;
+    const inside = `<b class="num">${cnt(n)}</b>
+      <span>${esc(label)}</span>
+      ${why ? `<span class="hint">${esc(why)}</span>` : ""}`;
+    const cls = `chgstat${tone ? " tone-" + esc(tone) : ""}`;
     if (!key || !rows || !rows.length) {
       return `<div class="${cls} chgstat-none" title="none in this comparison">${inside}</div>`;
     }
     return `<button type="button" class="${cls} chgstat-open" data-chgband="${esc(key)}"
-      title="Show all ${n.toLocaleString()} — ${esc(label)}">${inside}</button>`;
+      title="Show all ${cnt(n)} — ${esc(label)}">${inside}</button>`;
   };
 
   /* `chg-item`, and not `wl-item`, because they are two different rows.
@@ -6685,7 +6694,7 @@ function viewChanges() {
 
   const band = (key, title, list, why, tone) => !list.length ? "" : `
     <section class="chgsection" data-chgband="${esc(key)}">
-      <h3${tone ? ` class="tone-${tone}"` : ""}>${title}
+      <h3${tone ? ` class="tone-${esc(tone)}"` : ""}>${esc(title)}
         <span class="num">${list.length.toLocaleString()}</span></h3>
       ${why ? `<p class="hint">${why}</p>` : ""}
       <ol class="chg-list">${rows(list)}</ol>
@@ -6769,7 +6778,7 @@ function viewChanges() {
       const more = (rest || open)
         ? ` <button class="linkbtn presmore" data-presgroup="${esc(key)}"
               aria-expanded="${open}">${open ? "fewer \u25be"
-                                             : rest.toLocaleString() + " more \u25b8"}</button>`
+                                             : cnt(rest) + " more \u25b8"}</button>`
         : "";
       return `<span class="presgroup"><b class="${cls}">${sign}${n}</b> ${
         shown.map(presName).join(" ")}${more}</span>`;
@@ -6807,7 +6816,7 @@ function viewChanges() {
             reader sees 448 ms one time and 8,855 ms the next with nothing on screen
             accounting for it. Three states, not two — a map that predates the flag says
             nothing rather than guessing which path it took. */""}
-      ${CHANGES.ms != null ? ` · compared in ${Number(CHANGES.ms).toLocaleString()} ms${
+      ${CHANGES.ms != null ? ` · compared in ${cnt(CHANGES.ms)} ms${
         CHANGES.rode_serving_connection == null ? ""
           : CHANGES.rode_serving_connection ? " on the connection already open here"
                                             : " on a second handle to the store"}` : ""}
@@ -6853,8 +6862,8 @@ function viewChanges() {
     </div>
 
     <p class="hint" style="margin:.6rem 0 0">
-      ${c.routines_base.toLocaleString()} routines in the base,
-      ${c.routines_compared.toLocaleString()} in the compared.
+      ${cnt(c.routines_base)} routines in the base,
+      ${cnt(c.routines_compared)} in the compared.
       A rename reads as one of each — nothing in the source says the two are the same
       thing.</p>
 
@@ -6866,8 +6875,8 @@ function viewChanges() {
           It has to live here rather than on a tile, because a tile is drawn only when it
           is non-zero and "0 of 671 structures" is exactly the case a denominator is for. */""}
     <p class="hint" style="margin:.35rem 0 0">
-      ${c.structures_base.toLocaleString()} structures in the base,
-      ${c.structures_compared.toLocaleString()} in the compared — classes, dataclasses,
+      ${cnt(c.structures_base)} structures in the base,
+      ${cnt(c.structures_compared)} in the compared — classes, dataclasses,
       enums and type aliases, counted apart from routines because the four bands above
       that name them are fractions of this number and not of that one.</p>
 
@@ -6943,7 +6952,7 @@ function modband(b, rows, key) {
      band's is a leaf name. Exactly inverted, and silent if guessed. */
   return `
     <section class="chgsection" data-chgband="${esc(key || "")}">
-      <h3 class="tone-${esc(b.tone || "moved")}">${b.title}
+      <h3 class="tone-${esc(b.tone || "moved")}">${esc(b.title)}
         <span class="num">${rows.length.toLocaleString()}</span></h3>
       <p class="hint">${b.why}</p>
       <ol class="chg-list">${rows.map(r => `
@@ -7041,8 +7050,8 @@ function anomalyChangeNote(sev) {
   const w = diffWords();
   const bits = [];
   if (c.only_base) {
-    bits.push(`<b class="tone-${w.base.tone}">${signOf(w.base.tone)}${
-      c.only_base.toLocaleString()}</b> ${esc(w.base.word)}`);
+    bits.push(`<b class="tone-${esc(w.base.tone)}">${signOf(w.base.tone)}${
+      cnt(c.only_base)}</b> ${esc(w.base.word)}`);
   }
   /* The same, over the findings: the mark on a row and the count of those marks are one
      answer, and the note is where a reader meets it first. */
@@ -7052,7 +7061,7 @@ function anomalyChangeNote(sev) {
   }
   /* Counted out loud, for the routine lane's reason: it is the largest number here and the
      least interesting, and leaving it out makes the marked ones read as the whole list. */
-  bits.push(`${c.same.toLocaleString()} unchanged`);
+  bits.push(`${cnt(c.same)} unchanged`);
   /* **Counted, never marked, and one click from being read.** A finding only the compared
      version has is not in this list — the list is the base's findings — so there is no row
      to put a glyph on. It is not hidden either: design rule 1 wants the removed set an
@@ -7060,7 +7069,7 @@ function anomalyChangeNote(sev) {
      decision about a version you are not reading is not a decision. */
   const other = c.only_compared
     ? ` · <button class="linkbtn" data-anoonlythere="1" aria-expanded="${!!state.anoOnlyThere}"
-          >${c.only_compared.toLocaleString()} ${esc(w.compared.word)} — in
+          >${cnt(c.only_compared)} ${esc(w.compared.word)} — in
           ${esc(shortRev)} only ${state.anoOnlyThere ? "▾" : "▸"}</button>`
     : "";
   return `against <code>${esc(shortRev)}</code>: ${bits.join(" · ")}${other}`;
@@ -7088,7 +7097,7 @@ function anomalyOnlyThereHtml() {
     <ol class="ano-elselist">${rows.map(r => `<li>
       <span class="kind-tag">${esc(r.kind)}</span>
       <span class="ano-elsetitle">${esc(r.title)}</span>
-      <span class="num">${r.count}×</span>
+      <span class="num">${plainNum(r.count)}×</span>
     </li>`).join("")}</ol>
   </div>`;
 }
@@ -7121,7 +7130,7 @@ function viewAnomalies() {
   const tab = (k, label, n, colour) => `
     <button role="tab" data-sev="${k}" aria-selected="${state.sev === k}" ${n === 0 ? "disabled" : ""}>
       <span class="sevdot" style="background:${colour}"></span>${label}
-      <span class="tabn num">${n}</span>
+      <span class="tabn num">${plainNum(n)}</span>
     </button>`;
 
   /* **The title is `prose`, the one fit kind that refuses to shorten.** Measured over
@@ -7138,15 +7147,15 @@ function viewAnomalies() {
     const t = triageOf(x.a);
     const chip = anomalyChip(x.a.ident);
     return `<li>
-      <button class="wl-item" data-cursor="${idx}" aria-current="${idx === state.cursor}"
-              ${t ? 'data-triaged="' + t + '"' : ""}>
-        <span class="wl-stripe" style="background:var(--sev-${x.a.sev})"></span>
+      <button class="wl-item" data-cursor="${plainNum(idx)}" aria-current="${idx === state.cursor}"
+              ${t ? 'data-triaged="' + esc(t) + '"' : ""}>
+        <span class="wl-stripe" style="background:var(--sev-${esc(x.a.sev)})"></span>
         <span class="wl-title" data-fit="prose">${esc(x.a.title)}</span>
         <span class="wl-meta">
-          ${chip.title ? `<span class="${chip.cls.trim()}" data-titled="1"
-             title="${esc(chip.title)}">${chip.glyph}</span>` : ""}
+          ${chip.title ? `<span class="${esc(chip.cls.trim())}" data-titled="1"
+             title="${esc(chip.title)}">${esc(chip.glyph)}</span>` : ""}
           <span class="kind-tag">${esc(x.a.kind)}</span>
-          <span class="num">${x.a.n}\u00d7</span>
+          <span class="num">${plainNum(x.a.n)}\u00d7</span>
         </span>
         ${t ? `<span class="wl-done badge ${TRIAGE_LABELS[t].cls}">\u2713</span>` : ""}
       </button></li>`;
@@ -7185,10 +7194,10 @@ function viewAnomalies() {
         ${!cur ? "<p>Nothing here.</p>" : `
         <h2>${esc(cur.a.title)}</h2>
         <div class="wl-badges">
-          <span class="badge ${cur.a.sev}">${cur.a.sev.toUpperCase()}</span>
+          <span class="badge ${esc(cur.a.sev)}">${esc(cur.a.sev.toUpperCase())}</span>
           <span class="badge info">confidence ${esc(cur.a.conf)}</span>
           <span class="kind-tag">${esc(cur.a.kind)}</span>
-          <span class="num" style="font-size:.72rem;color:var(--text-muted)">${cur.a.n} occurrence${cur.a.n === 1 ? "" : "s"}</span>
+          <span class="num" style="font-size:.72rem;color:var(--text-muted)">${plainNum(cur.a.n)} occurrence${cur.a.n === 1 ? "" : "s"}</span>
           ${cur.a.where ? `<span class="mono" style="font-size:.7rem;color:var(--text-faint);margin-left:auto">${esc(cur.a.where)}</span>` : ""}
         </div>
 
@@ -7263,7 +7272,7 @@ function viewAnomalies() {
             <li><button class="chg-item" data-nav="${esc(o.nav)}" data-navid="${esc(o.id)}">
               <span class="chg-title navlabel" data-fit="name">${esc(o.label)}</span>
               <span class="mono chg-mod" data-fit="${o.nav === "file" ? "module" : "name"}"
-                    >${esc(o.file || "")}${o.line ? `:${o.line}` : ""}</span>
+                    >${esc(o.file || "")}${o.line ? `:${plainNum(o.line)}` : ""}</span>
             </button></li>`).join("")}</ol>` : ""}`;
         })()}`}
       </div>
@@ -7340,8 +7349,8 @@ function plateLayoutStatus() {
   const where = n.backend === "gpu"
     ? `on the graphics card${n.detail ? ` (${esc(n.detail)})` : ""}`
     : `on ${esc(n.detail || "this processor")}`;
-  return `${n.plates} plates arranged ${where} in
-          <b class="num">${Number(n.ms).toLocaleString()} ms</b>${
+  return `${plainNum(n.plates)} plates arranged ${where} in
+          <b class="num">${cnt(n.ms)} ms</b>${
     n.fallback ? ` — <span class="chg-gone">the graphics card refused: ${
       esc(n.fallback)}</span>` : ""}`;
 }
@@ -7596,7 +7605,7 @@ function viewSettings() {
               graph nodes. A view someone sends you keeps their layout; this stays yours.</div></div>
           <div class="seg" role="group" aria-label="Interface scale">
             ${[0.875, 1, 1.125, 1.25, 1.5].map(s =>
-              `<button data-scale-set="${s}" aria-pressed="${state.scale === s}">${Math.round(s * 100)}%</button>`).join("")}
+              `<button data-scale-set="${plainNum(s)}" aria-pressed="${state.scale === s}">${Math.round(s * 100)}%</button>`).join("")}
           </div>
         </div>
       </div>
@@ -7627,7 +7636,7 @@ function viewSettings() {
           ${ForceLayout.gpuAvailable()
             ? `Your browser has WebGPU, so the solve runs on the graphics card.`
             : `Your browser has no WebGPU, so the solve runs on ${
-                navigator.hardwareConcurrency || 4} processor cores and takes several
+                plainNum(navigator.hardwareConcurrency || 4)} processor cores and takes several
                seconds. The picture is the same one.`}</p>
         <div class="palettes">${PLATE_LAYOUTS.map(plateLayoutRow).join("")}</div>
       </div>
@@ -7656,8 +7665,8 @@ function viewSettings() {
               this program leaves it as it is.</div></div>
           <div class="seg" role="group" aria-label="Unfinished maps">
             ${[["refuse", "Refuse"], ["open", "Open with a warning"]].map(([v, l]) =>
-              `<button data-unfinished-set="${v}" aria-pressed="${
-                window.DunneFlowSettings.unfinishedChoice() === v}">${l}</button>`).join("")}
+              `<button data-unfinished-set="${esc(v)}" aria-pressed="${
+                window.DunneFlowSettings.unfinishedChoice() === v}">${esc(l)}</button>`).join("")}
           </div>
         </div>
 
@@ -7666,7 +7675,7 @@ function viewSettings() {
             <div class="desc">The strip above the view recording where you have been, so a detour
               is free. New enough that it may be more noise than help \u2014 turn it off and the
               journey is still recorded for <kbd>Back</kbd>, just not shown.</div></div>
-          <button class="toggle" id="trailToggle" aria-pressed="${state.trailShown}"
+          <button class="toggle" id="trailToggle" aria-pressed="${esc(state.trailShown)}"
                   aria-label="Show the trail"></button>
         </div>
 
@@ -7676,8 +7685,8 @@ function viewSettings() {
               holds fifty either way and <kbd>Back</kbd> reaches all of them; anything off
               the end of the bar is counted beside it.</div></div>
           <div class="seg" role="group" aria-label="Steps the trail shows">
-            ${[6, 12, 25].map(n => `<button data-trailcap="${n}"
-              aria-pressed="${state.trailCap === n}">${n} steps</button>`).join("")}
+            ${[6, 12, 25].map(n => `<button data-trailcap="${plainNum(n)}"
+              aria-pressed="${state.trailCap === n}">${plainNum(n)} steps</button>`).join("")}
           </div>
         </div>
 
@@ -7690,7 +7699,7 @@ function viewSettings() {
               rest. Both naming pages follow this, and every claim it changed says so.</div></div>
           <div class="seg" role="group" aria-label="A leading underscore in a name">
             <button data-namingus="0" aria-pressed="${!state.namingUnderscore}">Counted as a violation</button>
-            <button data-namingus="1" aria-pressed="${state.namingUnderscore}">Allowed</button>
+            <button data-namingus="1" aria-pressed="${esc(state.namingUnderscore)}">Allowed</button>
           </div>
         </div>
 
@@ -7701,7 +7710,7 @@ function viewSettings() {
               always finds them, and a way in is never folded. The diagram keeps its one box per
               macro either way, and opening the box lists what it holds.</div></div>
           <div class="seg" role="group" aria-label="Routines a macro wrote">
-            <button data-macrofold="1" aria-pressed="${state.macroFold}">Folded</button>
+            <button data-macrofold="1" aria-pressed="${esc(state.macroFold)}">Folded</button>
             <button data-macrofold="0" aria-pressed="${!state.macroFold}">Listed</button>
           </div>
         </div>
@@ -7716,8 +7725,8 @@ function viewSettings() {
               besides. Which reads right is taste, so all three are here.</div></div>
           <div class="seg" role="group" aria-label="Cursor over the diagram">
             ${[["arrow", "Arrow"], ["crosshair", "Crosshair"], ["hand", "Hand"]]
-              .map(([v, w]) => `<button data-dgmcursor="${v}"
-                aria-pressed="${state.diagramCursor === v}">${w}</button>`).join("")}
+              .map(([v, w]) => `<button data-dgmcursor="${esc(v)}"
+                aria-pressed="${state.diagramCursor === v}">${esc(w)}</button>`).join("")}
           </div>
         </div>
 
@@ -7730,8 +7739,8 @@ function viewSettings() {
               with the picture rather than with the chrome. The arrowhead is left alone, so
               raising this changes the weight and not the proportions.</div></div>
           <div class="seg" role="group" aria-label="Flow arrow thickness">
-            ${[1, 2, 3, 4].map(n => `<button data-dgmedge="${n}"
-              aria-pressed="${Number(state.diagramEdgeWidth) === n}">${n}×</button>`).join("")}
+            ${[1, 2, 3, 4].map(n => `<button data-dgmedge="${plainNum(n)}"
+              aria-pressed="${Number(state.diagramEdgeWidth) === n}">${plainNum(n)}×</button>`).join("")}
           </div>
         </div>
 
@@ -7804,12 +7813,12 @@ function viewSettings() {
               cannot tell you about a routine you did not mean to ask about.</div></div>
           <div>
             <div class="seg" role="group" aria-label="You are here">
-              <button data-pointershown="1" aria-pressed="${state.pointerShown}">Shown</button>
+              <button data-pointershown="1" aria-pressed="${esc(state.pointerShown)}">Shown</button>
               <button data-pointershown="0" aria-pressed="${!state.pointerShown}">Off</button>
             </div>
             <div class="seg" role="group" aria-label="The focus reticule"
                  style="margin-top:.3rem">
-              <button data-reticule="1" aria-pressed="${state.reticuleShown}">Reticule</button>
+              <button data-reticule="1" aria-pressed="${esc(state.reticuleShown)}">Reticule</button>
               <button data-reticule="0" aria-pressed="${!state.reticuleShown}">No reticule</button>
             </div>
             <div class="seg" role="group" aria-label="Where the pointer stands"
@@ -7859,7 +7868,7 @@ function viewSettings() {
               the very thing you are turning the view to see. Off is kept for a slower
               machine or a very large selection.</div></div>
           <button class="toggle" data-edgesmotion="1"
-                  aria-pressed="${state.edgesInMotion}"
+                  aria-pressed="${esc(state.edgesInMotion)}"
                   aria-label="Show edges while moving"></button>
         </div>
 
@@ -7891,7 +7900,7 @@ function viewSettings() {
               executable drawn as four. Off, the same name column measured <b>293px</b> and
               eleven of fourteen rows showed their name whole. Nothing is computed differently
               either way, and every name keeps its full text on hover.</div></div>
-          <button class="toggle" id="coverBarsToggle" aria-pressed="${state.coverBars}" aria-label="Proportion bars on the cover"></button>
+          <button class="toggle" id="coverBarsToggle" aria-pressed="${esc(state.coverBars)}" aria-label="Proportion bars on the cover"></button>
         </div>
 
         <div class="setrow">
@@ -7905,7 +7914,7 @@ function viewSettings() {
               scannable. <b>Off by default</b>, because an even row height is most of what makes
               a ranked list readable at a glance; turn it on when the names matter more than the
               rhythm.</div></div>
-          <button class="toggle" id="rowTagsWrapToggle" aria-pressed="${state.rowTagsWrap}" aria-label="Tags on their own line when a name is long"></button>
+          <button class="toggle" id="rowTagsWrapToggle" aria-pressed="${esc(state.rowTagsWrap)}" aria-label="Tags on their own line when a name is long"></button>
         </div>
 
         <div class="setrow">
@@ -7919,7 +7928,7 @@ function viewSettings() {
               evidence, and only the file path in the tail distinguishes them. Turning this on
               wraps the line instead, at the cost of rows of uneven height. The full text is on
               hover either way, and clicking the row has always shown it whole.</div></div>
-          <button class="toggle" id="coverWhatWrapToggle" aria-pressed="${state.coverWhatWrap}" aria-label="Wrap the evidence line"></button>
+          <button class="toggle" id="coverWhatWrapToggle" aria-pressed="${esc(state.coverWhatWrap)}" aria-label="Wrap the evidence line"></button>
         </div>
 
         <div class="setrow">
@@ -7931,7 +7940,7 @@ function viewSettings() {
               <b>Off by default</b> because 93 suspect findings badge a great deal of the program at once, and
               a signal that is always on stops being a signal. Turn it on when you are working through the
               worklist and want to see where the findings actually live; turn it off to read the program.</div></div>
-          <button class="toggle" id="ambientToggle" aria-pressed="${state.ambient}" aria-label="Ambient anomaly badges"></button>
+          <button class="toggle" id="ambientToggle" aria-pressed="${esc(state.ambient)}" aria-label="Ambient anomaly badges"></button>
         </div>
 
         <div class="setrow">
@@ -7943,7 +7952,7 @@ function viewSettings() {
               window the cap put the largest band, 53 rows, into a 512px box nested inside the page's own
               401px scroller — scrolling one box to find another. Turn it on if you would rather compare the
               bands than read one through.</div></div>
-          <button class="toggle" id="bandScrollToggle" aria-pressed="${state.bandScroll}" aria-label="Scroll change bands in place"></button>
+          <button class="toggle" id="bandScrollToggle" aria-pressed="${esc(state.bandScroll)}" aria-label="Scroll change bands in place"></button>
         </div>
 
         ${/* ── four surfaces that cannot fit what they hold ──
@@ -7999,7 +8008,7 @@ function viewSettings() {
               stops the whole page scrolling sideways while it is on, which is the same problem
               seen from the inspector's end.
               <div class="hint" id="topFitNote"></div></div></div>
-          <button class="toggle" id="topFitToggle" aria-pressed="${state.topFit}" aria-label="Fit the toolbar to the window"></button>
+          <button class="toggle" id="topFitToggle" aria-pressed="${esc(state.topFit)}" aria-label="Fit the toolbar to the window"></button>
         </div>
 
         <div class="setrow">
@@ -8011,7 +8020,7 @@ function viewSettings() {
               strip holds to one line, clips at the window edge and scrolls sideways instead.
               Nothing is unreachable: the assumption button is still clickable, still tabbable,
               and scrolls itself back into view when focused.</div></div>
-          <button class="toggle" id="verStripToggle" aria-pressed="${state.verStrip}" aria-label="Version strip on one line"></button>
+          <button class="toggle" id="verStripToggle" aria-pressed="${esc(state.verStrip)}" aria-label="Version strip on one line"></button>
         </div>
 
         <div class="setrow">
@@ -8033,7 +8042,7 @@ function viewSettings() {
               version strip does above. With <em>Fit the toolbar</em> also on, the toolbar
               shrinks first exactly as it does today and only what the ${Math.round(TOPFIT_FLOOR * 100)}%
               floor could not absorb ever scrolls.</div></div>
-          <button class="toggle" id="paneFitToggle" aria-pressed="${state.paneFit}" aria-label="Keep the panes inside the window"></button>
+          <button class="toggle" id="paneFitToggle" aria-pressed="${esc(state.paneFit)}" aria-label="Keep the panes inside the window"></button>
         </div>
 
         <div class="setrow">
@@ -8051,13 +8060,13 @@ function viewSettings() {
               stays narrow — otherwise the rail would open it and this rule would fold it
               again in the same frame, which reads as a broken button rather than as a rule.
               Off, nothing folds by itself and the row scrolls, which is what it did before.</div></div>
-          <button class="toggle" id="paneAutoToggle" aria-pressed="${state.paneAuto}" aria-label="Fold a pane the window cannot fit"></button>
+          <button class="toggle" id="paneAutoToggle" aria-pressed="${esc(state.paneAuto)}" aria-label="Fold a pane the window cannot fit"></button>
         </div>
 
         <div class="setrow">
           <div><div class="lbl">Hide inferred edges</div>
             <div class="desc">Show only what is pinned by import, module or class — the defensible skeleton.</div></div>
-          <button class="toggle" id="inferredToggle" aria-pressed="${state.hideInferred}" aria-label="Hide inferred edges"></button>
+          <button class="toggle" id="inferredToggle" aria-pressed="${esc(state.hideInferred)}" aria-label="Hide inferred edges"></button>
         </div>
       </div>
     </section>
@@ -8086,7 +8095,7 @@ function viewSettings() {
             <span class="usagekey" style="text-transform:capitalize">${
               esc(k).split(":").join(":<wbr>")}</span>
             <span class="bar"><i style="width:${(v / 68) * 100}%"></i></span>
-            <span class="n">${v}</span>
+            <span class="n">${esc(v)}</span>
           </div>`).join("")}
         <p style="font-size:.72rem;color:var(--text-muted);margin:.5rem 0 0">
           Counted so a Setting that exists only because two options were tied can be retired on
@@ -8119,10 +8128,10 @@ function viewSettings() {
    bare number read as three different things it calls. */
 function sec(key, title, count, bodyHtml, unit = "") {
   const open = state.insp[key];
-  return `<div class="flowsec" data-open="${open}" data-sec="${key}">
-    <h3><button aria-expanded="${open}">
+  return `<div class="flowsec" data-open="${esc(open)}" data-sec="${esc(key)}">
+    <h3><button aria-expanded="${esc(open)}">
       <span class="caret">\u25bc</span>${esc(title)}
-      ${count != null ? `<span class="secn">${count}${unit
+      ${count != null ? `<span class="secn">${plainNum(count)}${unit
         ? `<span class="secu"> ${esc(unit)}</span>` : ""}</span>` : ""}
       <span class="rule"></span>
     </button></h3>
@@ -8764,7 +8773,7 @@ function viewCode() {
            caret on it. The count is on the button because "fold the margin" and "fold the
            margin holding 186 things" are different offers (rule 32). */
         CODEFILE.marks.length ? `<button class="linkbtn" data-codemarks="1"
-          aria-pressed="${state.codeMarks}"
+          aria-pressed="${esc(state.codeMarks)}"
           title="${state.codeMarks ? "Fold the margin — the marks become a glyph beside the line number"
                                    : "Show the margin — the marks in full, beside the lines they describe"}"
           >${state.codeMarks ? "\u25be" : "\u25b8"} margin <span class="num"
@@ -8777,8 +8786,8 @@ function viewCode() {
           clickable with nothing said about it reads as a name the map does not know --
           which is the opposite of the truth, since the map knows it and cannot say where
           on the line it was written. */
-      CODEFILE.unplaced ? `<div class="codeview-note">${CODEFILE.placed.toLocaleString()}
-        names are clickable. ${CODEFILE.unplaced} more resolved to a routine but occur more
+      CODEFILE.unplaced ? `<div class="codeview-note">${cnt(CODEFILE.placed)}
+        names are clickable. ${plainNum(CODEFILE.unplaced)} more resolved to a routine but occur more
         than once on their line, so there is no column to underline — they are listed in the
         margin instead.</div>` : ""}
 
@@ -8787,8 +8796,8 @@ function viewCode() {
 
     <div class="codeview-body" id="codeTableMount"></div>
 
-    <div class="codeview-foot" data-open="${state.codeProv}">
-      <button data-codeprov="1" aria-expanded="${state.codeProv}"
+    <div class="codeview-foot" data-open="${esc(state.codeProv)}">
+      <button data-codeprov="1" aria-expanded="${esc(state.codeProv)}"
               title="Where these bytes came from">
         <span class="caret">\u25bc</span>source</button>
       <span class="provtext">Read from the content-addressed sidecar — the file as
@@ -8835,8 +8844,8 @@ function codeTable() {
     const n = i + 1;
     const ms = marks.get(n) || [];
     const gone = ov && ov.gone.has(n);
-    rows.push(`<span class="crow${gone ? ` chg tone-${ov.base.tone}` : ""}" id="crow-${n}">` +
-      `<span class="cnum">${n}</span>` +
+    rows.push(`<span class="crow${gone ? ` chg tone-${esc(ov.base.tone)}` : ""}" id="crow-${plainNum(n)}">` +
+      `<span class="cnum">${plainNum(n)}</span>` +
       (ov ? `<span class="csign" aria-hidden="true">${gone ? signOf(ov.base.tone) : ""}</span>` : "") +
       /* **The glyph is always in the markup and the CSS decides which of the two shows.**
          Folded, a marked line still has to say so -- hidden is not absent (rule 45), and a
@@ -8902,8 +8911,8 @@ function ghostRows(ov, after, cls) {
   for (const run of runs) {
     run.lines.forEach((text, k) => {
       const n = run.first + k;
-      out.push(`<span class="crow ghost chg tone-${ov.compared.tone} ${cls}">` +
-        `<span class="cnum ghostn" title="line ${n} of the compared version">${n}</span>` +
+      out.push(`<span class="crow ghost chg tone-${esc(ov.compared.tone)} ${esc(cls)}">` +
+        `<span class="cnum ghostn" title="line ${plainNum(n)} of the compared version">${plainNum(n)}</span>` +
         `<span class="csign" aria-hidden="true">${signOf(ov.compared.tone)}</span>` +
         `<span class="cglyph"></span><span class="cmark"></span>` +
         `<span class="ccode">${esc(text) || "&nbsp;"}</span></span>`);
@@ -8936,7 +8945,7 @@ function viewAlgorithms() {
 
   const tab = (l) => `
     <button role="tab" data-algolane="${esc(l.key)}" aria-selected="${l.key === lane.key}">
-      ${esc(l.title)}<span class="tabn num">${l.n.toLocaleString()}</span>
+      ${esc(l.title)}<span class="tabn num">${cnt(l.n)}</span>
     </button>`;
 
   /* Design rule 21, and it says the **measurement** rather than repeating the lane's own
@@ -8944,7 +8953,7 @@ function viewAlgorithms() {
      and once as an explanation of why there was nothing under it. What a reader needs
      here is the denominator: this was looked for, over this many things, and not found. */
   const empty = `<div class="note"><b>None in this program.</b>
-    ${lane.population.toLocaleString()} ${esc(lane.of)} were measured and not one of them
+    ${cnt(lane.population)} ${esc(lane.of)} were measured and not one of them
     is ${esc(lane.title.toLowerCase())} — a fact about the program, not a gap in the
     page.</div>`;
 
@@ -8955,8 +8964,8 @@ function viewAlgorithms() {
         ${ALGOLANES.map(tab).join("")}
       </div>
       <div class="algo-of">
-        <b class="num">${lane.n.toLocaleString()}</b> of
-        <span class="num">${lane.population.toLocaleString()}</span> ${esc(lane.of)}
+        <b class="num">${cnt(lane.n)}</b> of
+        <span class="num">${cnt(lane.population)}</span> ${esc(lane.of)}
       </div>
       <p class="algo-blurb">${esc(lane.blurb)}
         <span class="muted">Ordered by ${esc(lane.order)}.</span>
@@ -8972,20 +8981,20 @@ function viewAlgorithms() {
               the two answers on Comitia are 98 and 9. */""}
         ${lane.key === "rates" && ALGOS.quiet && ALGOS.quiet.nested_rates
           ? `<span class="muted"><b class="num">${
-               ALGOS.quiet.nested_rates.toLocaleString()}</b> of these run inside another
+               cnt(ALGOS.quiet.nested_rates)}</b> of these run inside another
              loop — a rate paid once per item, per item.</span>`
           : ""}</p>
       ${/* What was measured and is not offered. On the page rather than per lane, because
             it is one claim about the whole judgement: these five lanes hold a twelfth of
             what was read, and the rest is stated rather than implied (design rule 1). */""}
       <p class="algo-quiet">Measured and not listed here:
-        <b class="num">${(q.still_loops || 0).toLocaleString()}</b> loops that move nothing,
-        <b class="num">${(q.calling_loops || 0).toLocaleString()}</b> that call something of
+        <b class="num">${cnt(q.still_loops || 0)}</b> loops that move nothing,
+        <b class="num">${cnt(q.calling_loops || 0)}</b> that call something of
         this program and move nothing themselves,
-        <b class="num">${(q.alike_decisions || 0).toLocaleString()}</b> decisions whose arms
-        move alike, <b class="num">${(q.guarded_handlers || 0).toLocaleString()}</b> handlers
+        <b class="num">${cnt(q.alike_decisions || 0)}</b> decisions whose arms
+        move alike, <b class="num">${cnt(q.guarded_handlers || 0)}</b> handlers
         that guard something and recover quietly, and
-        <b class="num">${(q.guards || 0).toLocaleString()}</b> refusals — a guard is read in
+        <b class="num">${cnt(q.guards || 0)}</b> refusals — a guard is read in
         the routine it stands at the top of, never in a list of its own.</p>
     </div>
 
@@ -9054,9 +9063,9 @@ function viewShape() {
     <div class="rib-head">
       <div>
         <div class="rib-title mono">${esc(r.qualname || "")}</div>
-        <div class="rib-sub">${esc(r.file || "")}:${r.line_start}–${r.line_end} ·
-          ${(r.lines || 0).toLocaleString()} lines${parts.length
-            ? " · " + parts.map(([w, n]) => `${n.toLocaleString()} ${w}`).join(" · ") : ""}</div>
+        <div class="rib-sub">${esc(r.file || "")}:${plainNum(r.line_start)}–${plainNum(r.line_end)} ·
+          ${cnt(r.lines || 0)} lines${parts.length
+            ? " · " + parts.map(([w, n]) => `${cnt(n)} ${esc(w)}`).join(" · ") : ""}</div>
       </div>
     </div>
     ${SHAPE.blocks && SHAPE.blocks.length ? `<div class="rib-body">${
@@ -9175,16 +9184,16 @@ function ribBlock(b) {
       ? `<li class="rib-move"><button class="linkbtn rib-go" data-nav="t"
            data-navid="${esc(b.table)}" data-label="${esc(b.table)}"
            title="What else touches ${esc(b.table)}">${label}</button>
-         <span class="rib-line">${b.line}</span></li>`
+         <span class="rib-line">${plainNum(b.line)}</span></li>`
       : `<li class="rib-move"><span title="${esc(b.what)}">${label}</span>
-         <span class="rib-line">${b.line}</span></li>`;
+         <span class="rib-line">${plainNum(b.line)}</span></li>`;
   }
   if (b.type === "call") {
     return `<li class="rib-call"><button class="linkbtn rib-go" data-nav="routine"
         data-navid="${esc(b.node)}" data-label="${esc(b.expr)}"
         >→ ${esc(fit(b.expr, 60))}</button>${
       b.recursive ? '<span class="rib-rec">calls itself</span>' : ""}
-      <span class="rib-line">${b.line}</span></li>`;
+      <span class="rib-line">${plainNum(b.line)}</span></li>`;
   }
   /* **The kind, then the test as written, then how it leaves** -- in that order, because
      any other reads as a sentence the source does not contain. This drew a guard as
@@ -9198,7 +9207,7 @@ function ribBlock(b) {
     ? `<span class="rib-exit">\u2192 ${esc(b.exits)}</span>` : "";
   /* A guard is one line and says how it leaves; everything else opens a room. */
   const arms = (b.arms || []).map(a => `<li class="rib-arm">
-      <span class="rib-line">${a.line_start}</span>
+      <span class="rib-line">${plainNum(a.line_start)}</span>
       <span class="rib-armhead"><b>${esc(a.kind)}</b>${
         a.header ? ` <code>${esc(fit(a.header, 80))}</code>` : ""}</span>
       ${a.children.length ? ribBlocks(a.children)
@@ -9207,7 +9216,7 @@ function ribBlock(b) {
   return `<li class="rib-point rib-${esc(b.kind.toLowerCase())}${
                 pointMarked(b.point) ? " rib-kept" : ""}"
               data-point="${esc(b.point)}">
-    <span class="rib-line">${b.line_start}</span>
+    <span class="rib-line">${plainNum(b.line_start)}</span>
     <span class="rib-head-line"><span class="rib-word">${esc(word)}</span> ${head} ${exits}
       ${/* Every point carries a `why`, including the ones that pass -- so it is drawn
             for every one. Gated on `significant` it was drawn for none of the quiet
@@ -9261,7 +9270,7 @@ function headline(r) {
   const caught = r.arm_moves.filter(a => a.kind === "except");
   if (!caught.length) return "";
   return `<span class="algo-l2 mono">${caught.map(a => `<span class="algo-catch${
-    a.n ? " algo-acts" : ""}" title="line ${a.line}${a.n ? " — moves something" : ""}"
+    a.n ? " algo-acts" : ""}" title="line ${plainNum(a.line)}${a.n ? " — moves something" : ""}"
     >${esc(fit(a.header, 40)) || "except"}</span>`).join(" ")}</span>`;
 }
 
@@ -9278,11 +9287,11 @@ function algoRow(r) {
      `print`, a call whose destination is a variable -- and three chips reading `FILE` with
      nothing after them look like three copies of one fact. The line is what tells them
      apart, and it is a fact rather than a guess at the name. */
-  const moves = r.moves.map(m => `<span class="algo-move" title="line ${m.line}${
+  const moves = r.moves.map(m => `<span class="algo-move" title="line ${plainNum(m.line)}${
       m.what ? " \u00b7 " + esc(m.what) : ""}${
       m.also && m.also.length ? " \u00b7 also recorded as " + esc(m.also.join(", ")) : ""}">
       <span class="kind-tag">${esc(m.kind)}</span>${m.what ? esc(fit(m.what, 42))
-        : `<span class="algo-atline">:${m.line}</span>`}
+        : `<span class="algo-atline">:${plainNum(m.line)}</span>`}
     </span>`).join("");
   /* Rule 32 and rule 8 in one line: the chips are a line length, the count is the whole
      number, and the row is here whatever it holds. */
@@ -9296,7 +9305,7 @@ function algoRow(r) {
      sentence at all. The line number says which loop, exactly, and the code marks say the
      rest is a quotation (rule 30 -- a label is not an identity). */
   const inside = r.inside
-    ? `<span class="algo-inside">inside the loop at line ${r.inside.line}
+    ? `<span class="algo-inside">inside the loop at line ${plainNum(r.inside.line)}
         <code>${esc(fit(r.inside.header, 30))}</code></span>` : "";
   /* **The arms are not counted again here**, and they were. `why` already says how many
      ways out there are and how many of them act -- worded on the server, where the
@@ -9340,14 +9349,14 @@ function viewCuriosities() {
      ordinary from one that was never taken. */
   const silent = CURIOS.silent || [];
   const silentNote = silent.length ? `<div class="note curinote">
-      <b>${silent.length} of ${CURIOS.families} measures had nothing to measure here.</b>
+      <b>${silent.length} of ${plainNum(CURIOS.families)} measures had nothing to measure here.</b>
       ${silent.map(k => `<code>${esc(k)}</code>`).join(" ")} — this program holds nothing
       for ${silent.length === 1 ? "that one" : "those"} to come out of, which is a fact about
       the program rather than a gap in the panel.</div>` : "";
 
   if (!CURIOSITIES.length) {
     return `<div style="max-width:58rem;display:flex;flex-direction:column;gap:.75rem">
-      <div class="note"><b>Nothing here could be measured.</b> All ${CURIOS.families}
+      <div class="note"><b>Nothing here could be measured.</b> All ${plainNum(CURIOS.families)}
       measures came back empty, which happens when a map holds no routines at all. This is
       an answer, not an empty page waiting to fill.</div>${silentNote}</div>`;
   }
@@ -9542,7 +9551,7 @@ function viewPins() {
          subject, which is how `pinKey` and the open handler both already ask it. */
       const sub = p.subject;
       const body = sub
-        ? `<button class="linkbtn pin-open" data-pinopen="${i}"
+        ? `<button class="linkbtn pin-open" data-pinopen="${plainNum(i)}"
              title="Go back to this">${esc(p.label)}</button>`
         : `<span class="pin-label mono">${esc(p.label)}</span>
            <span class="pin-note">kept before this could record what it was, so there is
@@ -9562,7 +9571,7 @@ function viewPins() {
           ${body}
           ${note ? `<span class="pin-note">${note}</span>` : ""}
         </span>
-        <button class="linkbtn" data-unpin="${i}">Drop</button>
+        <button class="linkbtn" data-unpin="${plainNum(i)}">Drop</button>
       </div>`; }).join("")
     : `<p style="font-size:.8rem;color:var(--text-muted)">Nothing kept yet. Anywhere you see
        <span class="pinbtn" style="pointer-events:none">\u25c7 Keep this</span>, that thing lands here.</p>`}
@@ -9899,10 +9908,10 @@ function detailFlowCol(side, rows, total, noun, empty, byName = []) {
      view and never about the program. */
   const cut = total > rows.length
     ? `<button class="linkbtn" data-detailall="${esc(side)}">showing ${rows.length} of ${
-        total.toLocaleString()} ${noun} — show all</button>`
+        cnt(total)} ${noun} — show all</button>`
     : "";
   return `<section class="dflow-col ${esc(side)}">
-      <h4>${side === "in" ? "IN" : "OUT"} <span class="num">${total.toLocaleString()}</span>${
+      <h4>${side === "in" ? "IN" : "OUT"} <span class="num">${cnt(total)}</span>${
         side === "out" ? `<span class="dim"> ${total === 1 ? "call site" : "call sites"}</span>` : ""}${
         byName.length ? `<span class="dim"> · ${byName.length.toLocaleString()} by name</span>` : ""}</h4>
       ${body}${cut}
@@ -9991,7 +10000,7 @@ function detailPanel() {
               esc(e.name || e.command || "")}</span>`).join("")}</div>` : ""}
         ${sig || `<div class="hc-sig"><b class="sig-name">${esc(id.name || s.label)}</b></div>`}
         <div class="dflow-where mono">${esc(String(id.file || "").split("/").slice(-1)[0])}${
-          id.line_start ? `:${id.line_start}` : ""}</div>
+          id.line_start ? `:${plainNum(id.line_start)}` : ""}</div>
         ${id.docstring ? `<div class="why">${esc(String(id.docstring).split("\n")[0])}</div>` : ""}
       </section>
       ${detailFlowCol("out", outRows, calls.length, "call sites", "It calls nothing this map can see.",
@@ -10001,7 +10010,7 @@ function detailPanel() {
     <div class="dtouch">
       <h4>TOUCHES <span class="num">${touches.length}</span></h4>
       ${touches.length
-        ? touches.map(x => `<span class="dtouch-item"><i class="gl">${x.g}</i>${
+        ? touches.map(x => `<span class="dtouch-item"><i class="gl">${esc(x.g)}</i>${
             esc(x.k.toLowerCase())} ${x.v
               ? `<b>${esc(x.v)}</b>`
               /* A boundary DunneFlow found and could not *name* is still a boundary, and
@@ -10079,7 +10088,7 @@ function viewerPanel() {
        spelling here (rule 51). Found by opening it. */
     body = `<div class="viewer-absent">
       <b>The file this was read from cannot be opened here.</b>
-      The definition above was read from <span class="mono">${esc(s.source)}</span> at line ${s.line},
+      The definition above was read from <span class="mono">${esc(s.source)}</span> at line ${plainNum(s.line)},
       and that line is quoted whole — ${corpus && corpus.reason
         ? esc(corpus.reason)
         : `nothing in this map holds the bytes a ${esc(s.provenance)} definition was read from`}.
@@ -10098,7 +10107,7 @@ function viewerPanel() {
        row breaks once, not that a separator has one spelling. */
     body = `<pre class="codeview">${src.lines.map(l => {
       const cls = l.n === s.line ? " hit" : "";
-      return `<span class="cl${cls}"><span class="cn">${l.n}</span>${esc(l.text) || " "}</span>`;
+      return `<span class="cl${cls}"><span class="cn">${plainNum(l.n)}</span>${esc(l.text) || " "}</span>`;
     }).join("")}</pre>`;
   }
 
@@ -10110,7 +10119,7 @@ function viewerPanel() {
     <div class="viewer-head">
       <div>
         <div class="viewer-title mono" title="${esc(s.source)}">${esc(srcShort(s.source))}</div>
-        <div class="viewer-sub">line ${s.line}
+        <div class="viewer-sub">line ${plainNum(s.line)}
           ${s.heading ? ` · under ${esc(s.heading)}` : ""}
           ${s.form ? ` · ${esc(s.form.toLowerCase().replace(/_/g, " "))}` : ""}
           · ${tierBadge(s.provenance)}</div>
@@ -10120,7 +10129,7 @@ function viewerPanel() {
 
     ${senses.length > 1 ? `<div class="viewer-tabs" role="tablist">
       ${senses.map((e, i) => `<button role="tab" aria-selected="${i === state.viewer.idx}"
-        data-viewtab="${i}" title="${esc(e.source)}">${esc(srcShort(e.source))}:${e.line}</button>`).join("")}
+        data-viewtab="${plainNum(i)}" title="${esc(e.source)}">${esc(srcShort(e.source))}:${plainNum(e.line)}</button>`).join("")}
     </div>` : ""}
 
     <div class="viewer-body">${body}</div>
@@ -10139,7 +10148,7 @@ function viewerPanel() {
            Offered only where it can be honoured: a document the scan read is in `DOCS`, and
            `docopenat` refuses rather than opening a blank pane if it is not. */
         ? `<button class="linkbtn viewer-goto" data-docopenat="${esc(s.source)}"
-             data-docopenline="${s.line}">Read it in the document →</button>`
+             data-docopenline="${plainNum(s.line)}">Read it in the document →</button>`
         : ""}
     </div>
   </div>`;
@@ -10201,7 +10210,7 @@ async function loadViewerSource() {
 }
 
 function citeBtn(term, idx, label) {
-  return `<button class="cite" data-cite="${esc(term)}" data-citeidx="${idx}">
+  return `<button class="cite" data-cite="${esc(term)}" data-citeidx="${plainNum(idx)}">
     <span class="citeicon" aria-hidden="true">⌗</span>${esc(label)}<span class="citego">show me</span></button>`;
 }
 
@@ -10233,7 +10242,7 @@ function viewInference() {
         <span class="hint">currently: ${post.allows.length ? post.allows.map(a => NEED_LABEL[a]).join(" + ") : "nothing"}</span></div>
       <div class="panel-body">
         <div class="seg postures" role="group" aria-label="Egress posture">
-          ${POSTURES.map(p => `<button data-egress="${p.id}" aria-pressed="${state.egress === p.id}">${esc(p.label)}</button>`).join("")}
+          ${POSTURES.map(p => `<button data-egress="${esc(p.id)}" aria-pressed="${state.egress === p.id}">${esc(p.label)}</button>`).join("")}
         </div>
         <p class="postblurb">${esc(post.blurb)}</p>
 
@@ -10251,8 +10260,8 @@ function viewInference() {
                 k === "docs"   ? (MANIFEST.length
                     ? `${MANIFEST.length} candidate documents \u00b7 ${(manifestBytes / 1024).toFixed(0)} KB`
                     : "the document manifest is not served yet")
-              : k === "names"  ? `${STATS ? Number(STATS.routines).toLocaleString() : "\u2014"} routine names and signatures \u00b7 no bodies`
-              :                  `${STATS ? Number(STATS.lines).toLocaleString() : "\u2014"} lines of source`}</span>
+              : k === "names"  ? `${STATS ? cnt(STATS.routines) : "\u2014"} routine names and signatures \u00b7 no bodies`
+              :                  `${STATS ? cnt(STATS.lines) : "\u2014"} lines of source`}</span>
               ${k === "docs" && permits("docs") ? `<button class="linkbtn" data-manifest>${state.showManifest ? "Hide" : "Review"} the exact list</button>` : ""}
             </div>`).join("")}
         </div>
@@ -10277,11 +10286,11 @@ function viewInference() {
           const blocked = !permits(op.needs);
           return `
           <label class="aiop ${blocked ? "blocked" : ""}">
-            <input type="checkbox" data-aiop="${op.id}" ${state.aiOps[op.id] ? "checked" : ""} ${blocked ? "disabled" : ""}>
+            <input type="checkbox" data-aiop="${esc(op.id)}" ${state.aiOps[op.id] ? "checked" : ""} ${blocked ? "disabled" : ""}>
             <span class="aiop-body">
               <span class="aiop-label">${esc(op.label)}
                 ${op.recommended ? '<span class="badge certain">best value</span>' : ""}
-                <span class="needs ${op.needs}">sends ${esc(NEED_LABEL[op.needs])}</span>
+                <span class="needs ${esc(op.needs)}">sends ${esc(NEED_LABEL[op.needs])}</span>
                 <span class="aiop-cost num">$${op.cost.toFixed(2)}</span></span>
               <span class="aiop-desc">${esc(op.desc)} <span class="mono">${esc(op.unit)}</span></span>
               ${blocked ? `<span class="blockedwhy">Blocked \u2014 "${esc(post.label)}" does not permit sending ${esc(NEED_LABEL[op.needs])}.</span>` : ""}
@@ -10308,7 +10317,7 @@ function viewInference() {
             <div style="margin:.35rem 0 .5rem;font-size:.76rem">
               ${chosen.length} operation${chosen.length === 1 ? "" : "s"} \u00b7 estimated
               <b class="num">$${total.toFixed(2)}</b> \u00b7 sending
-              ${[...new Set(chosen.map(o => NEED_LABEL[o.needs]))].join(" + ") || "nothing"}.
+              ${esc([...new Set(chosen.map(o => NEED_LABEL[o.needs]))].join(" + ")) || "nothing"}.
               ${chosen.some(o => o.needs === "source") ? "<br><b>This includes your source code.</b>" : ""}
             </div>
             <div style="display:flex;gap:.4rem;flex-wrap:wrap">
@@ -10749,11 +10758,11 @@ function conventionPanel(cv, i) {
     <div class="panel-body">
       <div class="convbar">
         <span class="bar" style="flex:1"><i style="width:${pct.toFixed(2)}%"></i></span>
-        <span class="num" style="font-weight:700">${cv.holds.toLocaleString()} of ${cv.total.toLocaleString()}</span>
+        <span class="num" style="font-weight:700">${cnt(cv.holds)} of ${cnt(cv.total)}</span>
       </div>
 
       ${missing ? `
-        <div class="excepthead">${missing.toLocaleString()} exception${missing === 1 ? "" : "s"}${
+        <div class="excepthead">${cnt(missing)} exception${missing === 1 ? "" : "s"}${
           cv.exceptions.length < missing
             ? ` — showing ${cv.exceptions.length.toLocaleString()}` : ""}</div>
         <ul class="exceptlist">
@@ -10776,7 +10785,7 @@ function conventionPanel(cv, i) {
       <div class="prov">
         <button class="cite" data-thread="${esc(JSON.stringify(cv.subject))}"
                 data-threadlabel="${esc(cv.glob)}" data-threadwhy="${esc(cv.claim)}">
-          <span class="citeicon" aria-hidden="true">◈</span>Show all ${cv.total.toLocaleString()} in the graph<span class="citego">go</span></button>
+          <span class="citeicon" aria-hidden="true">◈</span>Show all ${cnt(cv.total)} in the graph<span class="citego">go</span></button>
         ${threadPinBtn(cv.subject, cv.glob)}
       </div>` : ""}
 
@@ -10789,7 +10798,7 @@ function conventionPanel(cv, i) {
             <span class="mono">dunneflow query &lt;this map&gt; --sql "…"</span> — the directory this
             dashboard is serving, not the source tree.
             A counted claim proves itself by being reproducible, so the query is its provenance:
-            it returns exactly the ${missing.toLocaleString()} exception${missing === 1 ? "" : "s"} listed above.</div>` : ""}
+            it returns exactly the ${cnt(missing)} exception${missing === 1 ? "" : "s"} listed above.</div>` : ""}
       </div>` : ""}
     </div>
   </section>`;
@@ -10836,12 +10845,12 @@ const STATED_LANES = [
  * printed rather than the button being quietly dropped, because a citation that silently
  * stops being openable looks exactly like one that was never meant to be. */
 function statedHop(r) {
-  const where = `${esc(srcShort(r.doc))}:${r.line}`;
+  const where = `${esc(srcShort(r.doc))}:${plainNum(r.line)}`;
   if (!STATED_CORPUS.opens) {
     return `<span class="mono" title="${esc(r.doc)}">${where}</span>
       <span class="hint"> — ${esc(STATED_CORPUS.reason || "this map cannot open the document")}</span>`;
   }
-  return `<button class="cite" data-docopenat="${esc(r.doc)}" data-docopenline="${r.line}">
+  return `<button class="cite" data-docopenat="${esc(r.doc)}" data-docopenline="${plainNum(r.line)}">
     <span class="citeicon" aria-hidden="true">⌗</span>${where}<span class="citego">read it in the document</span></button>`;
 }
 
@@ -10908,10 +10917,10 @@ function statedBlank() {
     </div>`;
   }
   return `<div class="note">
-    <b>${VOCAB.statedDocs.toLocaleString()} document${VOCAB.statedDocs === 1 ? " was" : "s were"} read${
+    <b>${cnt(VOCAB.statedDocs)} document${VOCAB.statedDocs === 1 ? " was" : "s were"} read${
       /* The files, copies included; the glossary counts distinct documents, and the two
          sat a page apart as 53 and 52 with nothing to say why (BACKLOG 18, rule 32). */
-      VOCAB.statedDupes ? ` (${VOCAB.statedDupes.toLocaleString()} of them a byte-identical
+      VOCAB.statedDupes ? ` (${cnt(VOCAB.statedDupes)} of them a byte-identical
       copy of another)` : ""},
     and not one of them states a naming rule.</b> That is a finding rather than an absence of
     one: the <b>derived naming standard</b> shows what the code does about names, and nothing
@@ -10975,11 +10984,11 @@ function viewStated() {
     ${!STATED.length ? statedBlank() : `
     <div class="note">
       <b>${STATED.length.toLocaleString()} rule${STATED.length === 1 ? "" : "s"}</b>, read from
-      ${docs.size.toLocaleString()} of the ${VOCAB.statedDocs.toLocaleString()} documents this
+      ${cnt(docs.size)} of the ${cnt(VOCAB.statedDocs)} documents this
       map scanned${VOCAB.statedDupes
-        ? `, ${VOCAB.statedDupes.toLocaleString()} of which are byte-identical copies of another and are read once`
+        ? `, ${cnt(VOCAB.statedDupes)} of which are byte-identical copies of another and are read once`
         : ""}.
-      ${checkable.toLocaleString()} name${checkable === 1 ? "s" : ""} both a class of identifier
+      ${cnt(checkable)} name${checkable === 1 ? "s" : ""} both a class of identifier
       and a spelling, which is what makes a check writable — <b>no check is run here</b>.
       <b>Stated rules, checked</b> is the page that runs one.
     </div>`}
@@ -11078,7 +11087,7 @@ function checkedRow(c, i) {
       <h2 style="text-transform:none;letter-spacing:0;font-size:.9rem;color:var(--text);font-family:var(--f-mono)">${
         esc(checkedTitle(c))}</h2>
       ${sourceBadge(c.source)}
-      <span class="hint">${esc(srcShort(c.doc))}:${c.line}</span>
+      <span class="hint">${esc(srcShort(c.doc))}:${plainNum(c.line)}</span>
     </div>
     <div class="panel-body">
       <div class="termdef"><span class="quoted">${esc(c.text)}</span></div>
@@ -11090,14 +11099,14 @@ function checkedRow(c, i) {
       ${c.verdict === "CHECKED" ? `
         <div class="convbar">
           <span class="bar" style="flex:1"><i style="width:${pct.toFixed(2)}%"></i></span>
-          <span class="num" style="font-weight:700">${c.holds.toLocaleString()} of ${c.total.toLocaleString()}</span>
+          <span class="num" style="font-weight:700">${cnt(c.holds)} of ${cnt(c.total)}</span>
         </div>
         <div class="why" style="margin-left:0;margin-top:.4rem">
           <span class="ln">over</span> ${esc(c.population)}${
             c.scopedBy ? ` — scoped by <span class="mono">${esc(c.scopedBy)}</span>, which the rule's own document declares` : ""}
         </div>
         ${missing ? `
-          <div class="excepthead">${missing.toLocaleString()} exception${missing === 1 ? "" : "s"}</div>
+          <div class="excepthead">${cnt(missing)} exception${missing === 1 ? "" : "s"}</div>
           <ul class="exceptlist">
             ${c.exceptions.map(e => `<li><span class="mono">${esc(e.name)}</span>${
               e.where ? ` <span class="hint" title="${esc(e.where)}">${esc(srcShort(e.where))}</span>` : ""}</li>`).join("")}
@@ -11180,9 +11189,9 @@ function viewChecked() {
             not part of the spelling. Strictly it is a violation; Settings has the choice.</p>`
         : `<p class="hint">A leading underscore is <b>counted as a violation</b> here, which is
             the strict reading. Settings can allow it as a privacy mark.</p>`}
-      ${sum.checked.toLocaleString()} of ${sum.rules.toLocaleString()} rule${
+      ${cnt(sum.checked)} of ${cnt(sum.rules)} rule${
         sum.rules === 1 ? "" : "s"} could be checked, finding
-      ${sum.exceptions.toLocaleString()} exception${sum.exceptions === 1 ? "" : "s"}.</div>
+      ${cnt(sum.exceptions)} exception${sum.exceptions === 1 ? "" : "s"}.</div>
 
     ${grouped.map(g => `
       <div class="convgroup">
@@ -11257,15 +11266,15 @@ function macroPlaces(d) {
   const uses = p.uses.map(u => u.routine_id
     ? `<div><button class="linkbtn mono" data-nav="routine" data-navid="${esc(u.routine_id)}"
          title="Select ${esc(u.qualname)}">${esc(u.qualname)}</button>
-         <span class="hint mono">${esc(u.file)}:${u.line}</span></div>`
-    : `<div class="hint mono">${esc(u.file)}:${u.line} · ${esc(u.position.replace("_", " "))}</div>`);
+         <span class="hint mono">${esc(u.file)}:${plainNum(u.line)}</span></div>`
+    : `<div class="hint mono">${esc(u.file)}:${plainNum(u.line)} · ${esc(u.position.replace("_", " "))}</div>`);
   const goes = p.callees.map(c => `<li class="mono">${esc(c.indirect ? "a call through a value"
       : c.callee)} <span class="hint">${c.indirect ? "" : c.target_file
-      ? `here, ${esc(c.target_file)}:${c.target_line}` : c.candidates
-      ? `${c.candidates} definitions here` : "outside this tree"} · ${c.uses.toLocaleString()}×</span></li>`);
+      ? `here, ${esc(c.target_file)}:${plainNum(c.target_line)}` : c.candidates
+      ? `${plainNum(c.candidates)} definitions here` : "outside this tree"} · ${cnt(c.uses)}×</span></li>`);
   const hits = p.boundaries.map(b => `<li class="mono">${esc(b.kind)} ${esc(b.direction)} ${
       esc(b.evidence)}${b.target ? ` <span class="hint">${esc(b.target)}</span>` : ""}
-      <span class="hint">${esc(b.file)}:${b.line}</span></li>`);
+      <span class="hint">${esc(b.file)}:${plainNum(b.line)}</span></li>`);
   return `
     ${hits.length ? `<div class="lbl">What it touches</div><ul>${hits.join("")}</ul>` : ""}
     ${goes.length ? `<div class="lbl">What it expands to</div><ul>${goes.join("")}</ul>` : ""}
@@ -11284,8 +11293,8 @@ function macroRows(rows) {
     return `<tr>
       <td><button class="linkbtn mono" data-macro="${esc(d.id)}" aria-expanded="${open}">${esc(d.name)}</button></td>
       <td class="mono">${esc(macroWhere(d))}</td>
-      <td class="num">${d.uses.toLocaleString()}</td>
-      <td class="num">${(d.routines_written + d.structures_named).toLocaleString()}</td>
+      <td class="num">${cnt(d.uses)}</td>
+      <td class="num">${cnt(d.routines_written + d.structures_named)}</td>
       <td>${esc(reach)}</td>
       <td>${esc((d.kinds || []).join(", "))}${d.shadows.length
           ? ` <span class="hint">named like ${esc(d.shadows.join(", "))}</span>` : ""}</td>
@@ -11335,20 +11344,20 @@ function viewMacros() {
     m.expansion.named.length ? `<li><b>${esc(m.expansion.named.join(", "))}</b>: this reader sees
        a use and <b>does not read what it does</b>. Nothing reported through these macros does
        not mean there is nothing to report.</li>` : "",
-    u.lines ? `<li><b>${u.lines.toLocaleString()} lines not read</b> in <code>#if</code> arms
+    u.lines ? `<li><b>${cnt(u.lines)} lines not read</b> in <code>#if</code> arms
        this configuration does not take, in ${u.arms.length.toLocaleString()} files.</li>` : "",
-    u.files_missing_headers ? `<li><b>${u.files_missing_headers.toLocaleString()} files with a
+    u.files_missing_headers ? `<li><b>${cnt(u.files_missing_headers)} files with a
        header not found.</b> Macros from one are <b>not read, rather than absent</b>:
-       ${u.headers.slice(0, 5).map(h => `<code>${esc(h.header)}</code> ${h.files.toLocaleString()}`).join(", ")}${
-         u.headers.length > 5 ? `, and ${(u.headers.length - 5).toLocaleString()} more` : ""}.</li>` : "",
-    s.opaque_asm ? `<li><b>${s.opaque_asm.toLocaleString()} inline assembly statements</b>,
+       ${u.headers.slice(0, 5).map(h => `<code>${esc(h.header)}</code> ${cnt(h.files)}`).join(", ")}${
+         u.headers.length > 5 ? `, and ${cnt(u.headers.length - 5)} more` : ""}.</li>` : "",
+    s.opaque_asm ? `<li><b>${cnt(s.opaque_asm)} inline assembly statements</b>,
        which this map cannot read into.</li>` : "",
   ].filter(Boolean).join("");
   return `<div style="max-width:72rem;display:flex;flex-direction:column;gap:.75rem">
-    <div class="note"><b>${s.uses.toLocaleString()} uses of ${defs.length.toLocaleString()} definitions.</b>
-      Of ${s.routines.toLocaleString()} routines, <b>${s.routines_written.toLocaleString()} are written by
-      macros</b>, and ${s.routines_named.toLocaleString()} more have a name a macro gave them over a body
-      somebody wrote. ${s.boundaries.toLocaleString()} boundaries are reached through a macro.
+    <div class="note"><b>${cnt(s.uses)} uses of ${defs.length.toLocaleString()} definitions.</b>
+      Of ${cnt(s.routines)} routines, <b>${cnt(s.routines_written)} are written by
+      macros</b>, and ${cnt(s.routines_named)} more have a name a macro gave them over a body
+      somebody wrote. ${cnt(s.boundaries)} boundaries are reached through a macro.
       A macro is not a way in and not a call anybody wrote: it is text a compiler replaced.</div>
     <div class="note"><b>What this page cannot see.</b><ul>${unseen}</ul></div>
     ${macroSection("What leaves the program through a macro",
@@ -11451,8 +11460,8 @@ function viewNaming() {
         ${gaps.length ? gaps.map(g => `
           <div class="gaprow">
             <div class="mono">${esc(g.population)}</div>
-            <div>${g.total.toLocaleString()} of them, spelled
-              ${g.spread.map(([style, k]) => `${esc(style)} <span class="num">${k.toLocaleString()}</span>`).join(", ")}
+            <div>${cnt(g.total)} of them, spelled
+              ${g.spread.map(([style, k]) => `${esc(style)} <span class="num">${cnt(k)}</span>`).join(", ")}
               — no single style holds often enough to be called a convention.</div>
           </div>`).join("")
         : `<p class="hint">Every population large enough to measure produced a dominant
@@ -11489,7 +11498,7 @@ function tierBadge(p) {
     console.error("[dunneflow] no badge for provenance:", p);
     return `<span class="badge opaque">${esc(String(p))}</span>`;
   }
-  return `<span class="badge ${t[0]}" title="${esc(t[2])}">${esc(t[1])}</span>`;
+  return `<span class="badge ${esc(t[0])}" title="${esc(t[2])}">${esc(t[1])}</span>`;
 }
 
 /* **A capability test, not a provenance test**, and that is the whole of chunk 5.
@@ -11520,7 +11529,7 @@ function seenTiers() {
 }
 
 function senseRow(term, s, i) {
-  const where = `${esc(srcShort(s.source))}:${s.line}`;
+  const where = `${esc(srcShort(s.source))}:${plainNum(s.line)}`;
   return `
   <div class="termrow">
     ${tierBadge(s.provenance)}
@@ -11558,16 +11567,16 @@ function viewGlossary() {
     </div>
 
     <div class="note">
-      <b>${cov.toLocaleString()} of the ${tot.toLocaleString()} words this program uses as
+      <b>${cnt(cov)} of the ${cnt(tot)} words this program uses as
       names are defined somewhere it can quote.</b>
-      ${VOCAB.documentsSeen ? `${VOCAB.definitionsSeen.toLocaleString()} definition${
+      ${VOCAB.documentsSeen ? `${cnt(VOCAB.definitionsSeen)} definition${
         VOCAB.definitionsSeen === 1 ? " was" : "s were"} found across ${
-        VOCAB.documentsSeen.toLocaleString()} distinct document${VOCAB.documentsSeen === 1
+        cnt(VOCAB.documentsSeen)} distinct document${VOCAB.documentsSeen === 1
           ? "" : "s"} — a byte-identical copy is read once — and every one of them names the
         file and the line it came from.`
       : `No document store was read, so every definition here comes out of the code itself
         — which is the normal case, not a degraded one.`}
-      The ${(tot - cov).toLocaleString()} the program does not define are listed below rather
+      The ${cnt(tot - cov)} the program does not define are listed below rather
       than left out: a word carried by fifty constants and explained nowhere is a finding.
       ${SET_ASIDE.length ? `A further <b>${SET_ASIDE.length.toLocaleString()}</b> are held
         back at the foot of this page — they occur only <i>inside</i> a compound constant
@@ -11577,7 +11586,7 @@ function viewGlossary() {
 
     <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap">
       <label class="sr-only" for="termq">Filter terms</label>
-      <input id="termq" class="termq" type="search" placeholder="Filter ${tot.toLocaleString()} words…" value="${esc(state.termFilter)}">
+      <input id="termq" class="termq" type="search" placeholder="Filter ${cnt(tot)} words…" value="${esc(state.termFilter)}">
       <span id="glossCount" style="font-size:.74rem;color:var(--text-muted)">${glossCount(defined, undef)}</span>
     </div>
 
@@ -11658,7 +11667,7 @@ function glossCount(defined, undef) {
   const hidden = TERMS.length + undefWords().length - defined.length - undef.length;
   return `<b class="num">${defined.length.toLocaleString()}</b> defined and
     <b class="num">${undef.length.toLocaleString()}</b> undefined
-    ${q ? `match “${esc(q)}” — <b class="num">${hidden.toLocaleString()}</b> hidden by the filter`
+    ${q ? `match “${esc(q)}” — <b class="num">${cnt(hidden)}</b> hidden by the filter`
         : "— nothing hidden"}`;
 }
 
@@ -12334,7 +12343,7 @@ function callBadge(c) {
    the defect the topbar's three filter notes were just unified out of. The wrapper differs
    because the surfaces differ; the words do not (rule 51). */
 function cutWords(shown, total, what) {
-  return `Showing ${shown.toLocaleString()} of ${total.toLocaleString()} ${what}.`;
+  return `Showing ${cnt(shown)} of ${cnt(total)} ${esc(what)}.`;
 }
 
 function cut(shown, total, what) {
@@ -12361,7 +12370,7 @@ function touchRows(t) {
         <span class="gl" aria-hidden="true">${glyph}</span>
         <span class="k">${esc(kind)}</span>
         <span class="t">${text}${line != null
-          ? ` <span class="dim" style="color:var(--text-faint)">:${line}</span>` : ""}</span>
+          ? ` <span class="dim" style="color:var(--text-faint)">:${plainNum(line)}</span>` : ""}</span>
       </div>`;
   return [
     ...(t.boundaries || []).map(b => row(BKIND_GLYPH[b.kind] || "◇", b.kind,
@@ -12405,7 +12414,7 @@ function mayRunList(c, from) {
           title="Draw one dashed line to this body">show</button>
         <button class="gotonode" data-node="${esc(b.id)}" title="${esc(b.qualname || "")}"
           ><code>${esc(b.qualname || b.name || b.id)}</code></button>
-        <span class="dim" style="color:var(--text-faint)">${esc(b.file || "")}:${b.line}</span>
+        <span class="dim" style="color:var(--text-faint)">${esc(b.file || "")}:${plainNum(b.line)}</span>
       </div>`).join("")}
     </details>`;
 }
@@ -12425,7 +12434,7 @@ function declaredSec(declared) {
         <span class="gl" aria-hidden="true">◌</span>
         <span class="k">${esc(b.kind)}</span>
         <span class="t">${esc(b.target || "")} <span class="dim">${esc(b.direction || "")}</span>
-          <span class="dim" style="color:var(--text-faint)">:${b.line}</span></span>
+          <span class="dim" style="color:var(--text-faint)">:${plainNum(b.line)}</span></span>
       </div>`).join("")
     + `<div class="hint">Named by its signature, not seen in its body. Not counted as a touch.</div>`;
   return sec("declared", "Declared", rows.length, body);
@@ -12467,7 +12476,7 @@ function viewInspectorFold(s) {
           title="${esc(r.id || "")}"><code data-fit="name">${esc(r.label || r.id || "")}</code>${
           r.box_kind ? `<span class="dim">${esc(r.box_kind)}</span>` : ""}</button>
         <span class="conf badge ${r.crosses ? "" : "certain"}">${
-          r.weight}${r.crosses ? " · crosses" : ""}</span>
+          plainNum(r.weight)}${r.crosses ? " · crosses" : ""}</span>
       </div>`;
 
   const inRows = ((s.in || {}).callers) || [];
@@ -12502,7 +12511,7 @@ function viewInspectorFold(s) {
              lines with `:42` under it, on every row of an opened box (found retaking the
              guide, 2026-10-02). The signature is the one that is cut, at its tail. */""}
         <span class="dim holds-at" style="margin-left:auto;flex:none;white-space:nowrap"
-          >${gotoCodeBtn(id.file, m.line_start)}<span class="ln">:${m.line_start}</span></span>
+          >${gotoCodeBtn(id.file, m.line_start)}<span class="ln">:${plainNum(m.line_start)}</span></span>
       </div>`).join("")
     : `<div class="hint">This box folds nothing the store has a routine for.</div>`;
 
@@ -12518,11 +12527,11 @@ function viewInspectorFold(s) {
     <div class="insp-head">
       <h2>${breakable(id.qualname || s.label || s.id)}</h2>
       <div class="loc">${esc(id.file || "")}${(s.where || {}).first
-        ? `:${s.where.first}–${s.where.last}` : ""} ${gotoCodeBtn(id.file, (s.where || {}).first)}</div>
+        ? `:${plainNum(s.where.first)}–${plainNum(s.where.last)}` : ""} ${gotoCodeBtn(id.file, (s.where || {}).first)}</div>
       <div class="tags">
         <span class="badge certain">ANALYSED</span>
         <span class="kind-tag">${esc(what.toUpperCase())}</span>
-        <span class="kind-tag">${id.folded} folded</span>
+        <span class="kind-tag">${plainNum(id.folded)} folded</span>
         <span style="margin-left:auto;display:flex;gap:.3rem">
           ${pinBtn({ kind: "fold", id: s.id }, id.qualname || s.id,
                    `${id.folded} routines, ${touches.length} touches`)}
@@ -12573,7 +12582,7 @@ function viewInspectorFlow(s) {
    * is the subject and the parameter is what happened to it. */
   const argRow = (a) => `
       <div class="argrow">
-        <span class="argi">${a.keyword ? esc(a.keyword) + "=" : (a.splat ? "" : a.idx)}</span>
+        <span class="argi">${a.keyword ? esc(a.keyword) + "=" : (a.splat ? "" : plainNum(a.idx))}</span>
         <code class="argx">${breakable(a.expr || "")}</code>
         <span class="argb">${a.binds
           ? `<span class="dim">\u2192 ${esc(a.binds.name || "")}${a.binds.type
@@ -12593,7 +12602,7 @@ function viewInspectorFlow(s) {
             esc(c.confidence || "")}</span>${c.external
               ? `<span class="kind-tag">external</span>` : ""}
           <span class="dim" style="margin-left:auto">${gotoCodeBtn(c.file, c.line)
-            }<span class="ln">:${c.line}</span></span>
+            }<span class="ln">:${plainNum(c.line)}</span></span>
         </div>
         <div class="callin"><span class="dim">in</span> <code>${
           breakable(c.caller_name || "")}</code></div>
@@ -12627,7 +12636,7 @@ function viewInspectorFlow(s) {
       <div class="tags">
         <span class="kind-tag">FLOW</span>
         <span class="kind-tag">${esc(kinds)}</span>
-        <span class="badge certain">${id.weight} along it</span>
+        <span class="badge certain">${plainNum(id.weight)} along it</span>
         <span style="margin-left:auto;display:flex;gap:.3rem">
           ${/* A kept arrow's note is what the reader sees on the shelf weeks later, and
                 both halves of it can be one: measured over 476 arrows on Lictores
@@ -12766,7 +12775,7 @@ function viewInspectorConstant(s) {
       : `<pre class="constval mono">${esc(value)}</pre>${measure}`;
 
   const whyBody = comments.length
-    ? comments.map(c => `<div class="why"><span class="ln">:${c.line}</span> ${
+    ? comments.map(c => `<div class="why"><span class="ln">:${plainNum(c.line)}</span> ${
         esc(c.text)}</div>`).join("")
     : `<div class="hint">No comment says why it is this value.</div>`;
 
@@ -12779,7 +12788,7 @@ function viewInspectorConstant(s) {
   return `
     <div class="insp-head">
       <h2>${breakable(`${id.module || ""}.${id.name || s.label || ""}`)}</h2>
-      <div class="loc">${esc(id.file || "")}${id.line ? `:${id.line}` : ""} ${
+      <div class="loc">${esc(id.file || "")}${id.line ? `:${plainNum(id.line)}` : ""} ${
         gotoCodeBtn(id.file, id.line)}</div>
       <div class="tags">
         <span class="badge certain">ANALYSED</span>
@@ -12813,7 +12822,7 @@ function viewInspectorConstant(s) {
 function gotoCodeBtn(file, line) {
   if (!file) return "";
   return `<button class="linkbtn gotocode" data-gotocode="${esc(file)}"
-    data-gotoline="${line || 0}" title="Open ${esc(file)} in the code browser">code ▸</button>`;
+    data-gotoline="${plainNum(line || 0)}" title="Open ${esc(file)} in the code browser">code ▸</button>`;
 }
 
 /* ── a plate, described as the thing it is ────────────────────────────────
@@ -12852,12 +12861,12 @@ function viewInspectorPlate(s) {
   const flowRow = (arrow, r) => r.unplaced
     ? `<div class="flowitem"><span class="arrow">${arrow}</span>
          <code class="dim">${esc(r.name)}</code>
-         <span class="conf badge">${r.weight}</span></div>`
+         <span class="conf badge">${plainNum(r.weight)}</span></div>`
     : `<div class="flowitem">
         <span class="arrow">${arrow}</span>
         <button class="gotonode" data-plate="${esc(r.plate)}" title="${esc(r.plate)}"
           ><code data-fit="name">${esc(r.name || r.plate)}</code></button>
-        <span class="conf badge certain">${r.weight}</span>
+        <span class="conf badge certain">${plainNum(r.weight)}</span>
       </div>`;
 
   const inRows = s.in || [], outRows = s.out || [];
@@ -12881,7 +12890,7 @@ function viewInspectorPlate(s) {
      you are looking at exactly as well as no answer does (rule 32). */
   const holdsBody = total
     ? `<div class="govchips">${Object.entries(holds).map(([k, n]) =>
-        `<span class="govchip">${esc(k.toLowerCase())} <b>${n.toLocaleString()}</b></span>`
+        `<span class="govchip">${esc(k.toLowerCase())} <b>${cnt(n)}</b></span>`
         ).join("")}</div>
        <div class="hint">Marked in the routine list, and lit in the stack — this pane
          counts them rather than listing them again.</div>`
@@ -12895,7 +12904,7 @@ function viewInspectorPlate(s) {
             <span class="arrow">▸</span>
             <button class="gotonode" data-plate="${esc(h.plate)}" title="${esc(h.plate)}"
               ><code data-fit="name">${esc(h.name || h.plate)}</code></button>
-            <span class="conf badge">${h.nodes.toLocaleString()}</span>
+            <span class="conf badge">${cnt(h.nodes)}</span>
           </div>`).join("")
         + `<div class="hint">It is none of these — it is the place they were put, because
            each holds fewer than the Detail control's threshold. Lower it and they are
@@ -12910,7 +12919,7 @@ function viewInspectorPlate(s) {
        asking the far side of the line about our side of it.</div>`
     : (touches.length
       ? `<div class="govchips">${touches.map(t =>
-          `<span class="govchip">${esc(t.kind)} <b>${t.n.toLocaleString()}</b></span>`
+          `<span class="govchip">${esc(t.kind)} <b>${cnt(t.n)}</b></span>`
           ).join("")}</div>`
       : `<div class="hint">Nothing on this plate touches a boundary. Everything it does, it
          does in memory.</div>`);
@@ -12928,8 +12937,8 @@ function viewInspectorPlate(s) {
             ${/* How much of a tree is here, beside how big it is. `lictores` puts 106 of
                  its 107 roots on `pkg:cli` and one on `pkg:validate`, and a bare name
                  would say neither (rule 32). */""}
-            ${w.roots > 1 ? `<span class="dim" style="margin-left:auto">${w.here} of ${
-              w.roots}</span>` : ""}
+            ${w.roots > 1 ? `<span class="dim" style="margin-left:auto">${plainNum(w.here)} of ${
+              plainNum(w.roots)}</span>` : ""}
           </div>`).join("")
       : `<div class="hint">No way in lands here. This is somewhere the program arrives at,
          not somewhere it starts.</div>`);
@@ -12942,10 +12951,10 @@ function viewInspectorPlate(s) {
         <span class="badge certain">ANALYSED</span>
         <span class="kind-tag">${esc(id.tag || "PLATE")}</span>
         ${id.merged ? `<span class="kind-tag">MERGED</span>` : ""}
-        <span class="kind-tag">${total.toLocaleString()} on it</span>
+        <span class="kind-tag">${cnt(total)} on it</span>
         <span style="margin-left:auto;display:flex;gap:.3rem">
           ${pinBtn({ kind: "plate", id: s.id }, s.label || s.id,
-                   `${total.toLocaleString()} nodes, ${inRows.length} plates reach it`)}
+                   `${cnt(total)} nodes, ${inRows.length} plates reach it`)}
           <button class="linkbtn" id="collapseAll">Collapse all</button>
         </span>
       </div>
@@ -12994,8 +13003,8 @@ function viewInspectorPlate(s) {
  * operations above it in the same pane. */
 function loopRow(r) {
   const nest = r.nested > 0
-    ? `<span class="conf badge" title="written inside ${r.nested} other ${
-        r.nested === 1 ? "loop" : "loops"}">↳${r.nested}</span>` : "";
+    ? `<span class="conf badge" title="written inside ${plainNum(r.nested)} other ${
+        r.nested === 1 ? "loop" : "loops"}">↳${plainNum(r.nested)}</span>` : "";
   return `<div class="flowitem loopitem" title="${esc(r.why)}">
       <span class="arrow">${r.kind === "LOOP" || r.kind === "COMPREHENSION" ? "↻" : "◇"}</span>
       <span class="loopcell">
@@ -13007,7 +13016,7 @@ function loopRow(r) {
       </span>
       ${nest}
       <span class="conf badge">${esc(r.kind)}</span>
-      <span class="dim flowline">${r.line}</span>
+      <span class="dim flowline">${plainNum(r.line)}</span>
       ${pinBtn(pointSubject(r), r.routine, pointNote(r))}
     </div>`;
 }
@@ -13026,7 +13035,7 @@ function loopsSection(b) {
   const others = rows.length - b.loops;
   const body = rows.length
     ? `<div class="hint">${esc(ended(b.sentence))}${others > 0
-        ? ` Listed below with ${others.toLocaleString()} other enclosing
+        ? ` Listed below with ${cnt(others)} other enclosing
             ${others === 1 ? "span" : "spans"} — a decision that writes is a fact about
             this, even though it is not a rate.` : ""}</div>
        <div class="looprows">${rows.map(loopRow).join("")}</div>`
@@ -13066,7 +13075,7 @@ function viewInspectorTable(s) {
             pushes right, so a second auto margin here would split the free space between
             them and the badge would drift with the length of the name beside it. */""}
       <span class="conf badge">${esc(o.operation || "")}</span>
-      <span class="dim flowline">${o.line}</span>
+      <span class="dim flowline">${plainNum(o.line)}</span>
     </div>`;
 
   const opsBody = ops.length
@@ -13103,9 +13112,9 @@ function viewInspectorTable(s) {
      reads" has silently filtered seven of them — `CREATE TABLE`, `BEGIN` and `COMMIT` are
      neither reads nor writes (design rule 1). */
   const counts = `<div class="govchips">
-      <span class="govchip">writes <b>${(id.writes || 0).toLocaleString()}</b></span>
-      <span class="govchip">reads <b>${(id.reads || 0).toLocaleString()}</b></span>
-      ${id.other ? `<span class="govchip">neither <b>${id.other.toLocaleString()}</b></span>`
+      <span class="govchip">writes <b>${cnt(id.writes || 0)}</b></span>
+      <span class="govchip">reads <b>${cnt(id.reads || 0)}</b></span>
+      ${id.other ? `<span class="govchip">neither <b>${cnt(id.other)}</b></span>`
         : ""}
     </div>`;
 
@@ -13117,7 +13126,7 @@ function viewInspectorTable(s) {
         <span class="badge certain">ANALYSED</span>
         <span class="kind-tag">TABLE</span>
         ${id.temporary ? `<span class="kind-tag">TEMPORARY</span>` : ""}
-        <span class="kind-tag">${(id.ops || 0).toLocaleString()} operations</span>
+        <span class="kind-tag">${cnt(id.ops || 0)} operations</span>
         <span style="margin-left:auto;display:flex;gap:.3rem">
           ${pinBtn({ kind: "dbtable", id: s.id }, s.label || s.id, id.origin || "")}
           <button class="linkbtn" id="collapseAll">Collapse all</button>
@@ -13180,11 +13189,11 @@ function shapeSection(s) {
     spanTotal = total;
     body = total
       ? `<div class="govchips">${spans.map(([k, n]) =>
-          `<span class="govchip">${esc(k.toLowerCase())} <b>${n.toLocaleString()}</b></span>`
+          `<span class="govchip">${esc(k.toLowerCase())} <b>${cnt(n)}</b></span>`
           ).join("")}</div>
-         <div class="hint">${(counts.moves || 0).toLocaleString()} ${
+         <div class="hint">${cnt(counts.moves || 0)} ${
            counts.moves === 1 ? "thing moves" : "things move"} inside them, and ${
-           (counts.calls || 0).toLocaleString()} ${counts.calls === 1 ? "call" : "calls"}
+           cnt(counts.calls || 0)} ${counts.calls === 1 ? "call" : "calls"}
            ${counts.calls === 1 ? "goes" : "go"} to this program's own code.</div>
          <div class="insp-actions"><button class="actbtn" data-tomode="shape"
            >Draw its shape <span class="k">as written</span></button></div>`
@@ -13285,7 +13294,7 @@ function viewInspector() {
   }
   const why = (line) => {
     const c = whyAt.get(line);
-    return c ? `<div class="why"><span class="ln">:${c.line}</span> ${esc(c.text)}</div>` : "";
+    return c ? `<div class="why"><span class="ln">:${plainNum(c.line)}</span> ${esc(c.text)}</div>` : "";
   };
 
   /* ── IN: how this is reached ── */
@@ -13388,7 +13397,7 @@ function viewInspector() {
       : "")
     + (comments.length
         ? comments.slice(0, 40).map(c =>
-            `<div class="why"><span class="ln">:${c.line}</span> ${esc(c.text)}</div>`).join("")
+            `<div class="why"><span class="ln">:${plainNum(c.line)}</span> ${esc(c.text)}</div>`).join("")
           + cut(Math.min(40, comments.length), comments.length, "comments")
         : (anns.length ? "" : `<div class="hint">No annotations and no comments. The code
             says what it does and nothing says why.</div>`));
@@ -13433,7 +13442,7 @@ function viewInspector() {
     <div class="insp-head">
       <h2>${breakable(id.qualname || s.label || s.id)}</h2>
       <div class="loc">${esc(fileName)}${id.line_start
-        ? `:${id.line_start}–${id.line_end}` : ""}</div>
+        ? `:${plainNum(id.line_start)}–${plainNum(id.line_end)}` : ""}</div>
       ${writtenByLine(s.written_by)}
       <div class="tags">
         <span class="badge certain">ANALYSED</span>
@@ -13486,7 +13495,7 @@ function srcPane(s) {
   }
   const focus = new Set(src.focus || []);
   const body = (src.lines || []).map(l =>
-    `<span class="ln">${l.n}</span>${focus.has(l.n) ? "<mark>" : ""}${
+    `<span class="ln">${plainNum(l.n)}</span>${focus.has(l.n) ? "<mark>" : ""}${
       esc(l.text)}${focus.has(l.n) ? "</mark>" : ""}`).join("\n");
   return `<pre class="srcblock">${body}</pre>
     <p style="font-size:.7rem;color:var(--text-muted);margin:.35rem 0 0">
@@ -15468,7 +15477,7 @@ function navQuery() {
  * says a number is named after what it measures. */
 function navFilterNote(hit, whole, what, shown) {
   const q = state.routineQ.trim();
-  if (!q) return `${whole.toLocaleString()} ${what}`;
+  if (!q) return `${cnt(whole)} ${what}`;
   /* A pattern that will not compile is a mistake the reader can fix, and saying "nothing
      matches" about it claims the program lacks what they asked for. The Code box already
      says why; this is the same sentence, so the two boxes answer alike. */
@@ -15481,7 +15490,7 @@ function navFilterNote(hit, whole, what, shown) {
      `match` since it was written, so deriving an `es` here would have put two spellings of
      one sentence in one pane (rule 13). The same reason `modband` writes `stat` and `stat1`
      out in full rather than appending an `s` by arithmetic. */
-  return `${hit.toLocaleString()} match “${esc(q)}”${cut}`;
+  return `${cnt(hit)} match “${esc(q)}”${cut}`;
 }
 
 function matchingRoutines() {
@@ -15611,9 +15620,9 @@ function routineList() {
     const foldedN = folds.reduce((t, f) => t + f.n, 0);
     const cut = g.n - g.rows.length - foldedN;
     return `
-    <div class="nav-pkg" data-open="${open}">
+    <div class="nav-pkg" data-open="${esc(open)}">
       <div class="nav-pkghead">
-        <button class="nav-pkgtoggle" data-pkgopen="${esc(g.id)}" aria-expanded="${open}"
+        <button class="nav-pkgtoggle" data-pkgopen="${esc(g.id)}" aria-expanded="${esc(open)}"
                 title="${open ? "Collapse" : "Expand"} ${esc(g.id)}"><span class="caret">▼</span></button>
         ${g.plate
           ? `<button class="nav-item nav-pkgname" data-nav="pkg" data-navid="${esc(g.plate)}"
@@ -15634,15 +15643,15 @@ function routineList() {
                        ? `${g.id} is too small for a plate of its own — it is drawn on the small-packages plate`
                        : `Select the ${g.id} plate in the stack`)}">${esc(g.id)}${
                        g.merged ? ` <span class="navmerged">·small</span>` : ""
-                     }<span class="n">${g.n.toLocaleString()}</span></button>`
-          : `<div class="nav-pkgname nav-pkgplain">${esc(g.id)}<span class="n">${g.n.toLocaleString()}</span></div>`}
+                     }<span class="n">${cnt(g.n)}</span></button>`
+          : `<div class="nav-pkgname nav-pkgplain">${esc(g.id)}<span class="n">${cnt(g.n)}</span></div>`}
       </div>
       ${/* Only while it is open, unlike the group's own note. The group note states a
             fact that is true either way -- 4,734 in 47 packages -- but this one describes a
             list, and "showing 200 of 645" over a closed package describes nothing that is
             on screen. Forty-seven of them at once would be noise where design rule 1 wants
             a signal. */
-        open && cut > 0 ? `<div class="nav-note">showing ${g.rows.length} of ${(g.n - foldedN).toLocaleString()}
+        open && cut > 0 ? `<div class="nav-note">showing ${g.rows.length} of ${cnt(g.n - foldedN)}
           — search, or open the table for all of them</div>` : ""}
       <div class="nav-items">
         ${/* Computed once for the whole list rather than per row: a `Set` built inside the
@@ -15661,7 +15670,7 @@ function routineList() {
         ${open ? folds.map(f => navItemHtml({
             nav: "macros", macroGoto: f.id, label: f.name, sub: "written by this macro", n: f.n,
           })).join("") : ""}
-        ${open && foldedN ? `<div class="nav-note">${foldedN.toLocaleString()} written by macros, folded —
+        ${open && foldedN ? `<div class="nav-note">${cnt(foldedN)} written by macros, folded —
           <button class="linkbtn" data-macrofold="0">list them</button></div>` : ""}
       </div>
     </div>`;
@@ -16360,7 +16369,7 @@ function overlaySwitchHtml(which) {
   if (!comparing()) return "";
   const on = !!state[spec.key];
   return `<button class="linkbtn chgswitch" ${spec.attr}="1" aria-pressed="${on}"
-            data-titled="1" title="${on ? spec.on : spec.off}"
+            data-titled="1" title="${esc(on ? spec.on : spec.off)}"
           >${on ? "◆" : "◇"} changes</button>`;
 }
 
@@ -16405,7 +16414,7 @@ function factLaneHtml(path) {
      that means direction. */
   const row = (r, tone, glyph, why) => `<button class="factrow nav-item" data-nav="routine"
       data-navid="${esc(r.id)}" data-titled="1" title="${esc(r.qualname)} — ${esc(why)}">
-      <span class="factdot tone-${tone}" aria-hidden="true">${glyph}</span>
+      <span class="factdot tone-${esc(tone)}" aria-hidden="true">${glyph}</span>
       <span class="mono">${esc(r.name)}</span>
       <span class="factwhy">${esc(why)}</span></button>`;
   const moved = (r) => (r.moved || []).join(", ") || "differently";
@@ -16428,7 +16437,7 @@ function factLaneHtml(path) {
           w.compared.word + " — its lines are in the other version")).join("")}
     </div>
     ${f.compared_only.length ? `<div class="hint">The ${f.compared_only.length} ${
-      w.compared.word} routine${f.compared_only.length === 1 ? " is" : "s are"} listed
+      esc(w.compared.word)} routine${f.compared_only.length === 1 ? " is" : "s are"} listed
       rather than marked: ${f.compared_only.length === 1 ? "its line number belongs" :
       "their line numbers belong"} to the other version, and drawing ${
       f.compared_only.length === 1 ? "it" : "them"} in this file's margin would put ${
@@ -16462,10 +16471,10 @@ function overlayNote() {
     const c = FILEPAIR.counts || {};
     const w = diffWords();
     const one = (n, side) => n
-      ? `<b class="tone-${side.tone}">${n.toLocaleString()} ${side.word}</b>`
+      ? `<b class="tone-${esc(side.tone)}">${cnt(n)} ${esc(side.word)}</b>`
       : "";
     const bits = [
-      c.modified ? `<b>${c.modified.toLocaleString()}</b> with different text` : "",
+      c.modified ? `<b>${cnt(c.modified)}</b> with different text` : "",
       one(c.only_in_base, w.base), one(c.only_in_compared, w.compared),
     ].filter(Boolean);
     /* **The rows below are the version being read, and the other version's files are not
@@ -16476,7 +16485,7 @@ function overlayNote() {
        absence rather than drawn as a row that would fail on being clicked (the same
        argument `queries.py` makes about inventing an id to make a row clickable). */
     const missing = c.only_in_compared
-      ? ` The ${c.only_in_compared.toLocaleString()} ${w.compared.word} ${
+      ? ` The ${cnt(c.only_in_compared)} ${esc(w.compared.word)} ${
           c.only_in_compared === 1 ? "file is" : "files are"} not listed below: ${
           c.only_in_compared === 1 ? "it is" : "they are"} in the other version, and this
           map has no lines, margin or names for ${
@@ -16485,8 +16494,8 @@ function overlayNote() {
       : "";
     return `Held against <code>${esc(shortRev)}</code>: ${
       bits.length ? bits.join(", ") : "nothing differs"}, of ${
-      (FILEPAIR.total || 0).toLocaleString()} files. ${
-      (c.same || 0).toLocaleString()} are byte for byte the same.${missing}`;
+      cnt(FILEPAIR.total || 0)} files. ${
+      cnt(c.same || 0)} are byte for byte the same.${missing}`;
   }
   if (!FILEDIFF || FILEDIFF.loading) return "reading the difference…";
   if (!FILEDIFF.available) {
@@ -16499,15 +16508,15 @@ function overlayNote() {
   }
   const parts = [];
   if (c.base_only) {
-    parts.push(`<b class="tone-${w.base.tone}">${c.base_only.toLocaleString()} line${
-      c.base_only === 1 ? "" : "s"} ${w.base.word}</b>`);
+    parts.push(`<b class="tone-${esc(w.base.tone)}">${cnt(c.base_only)} line${
+      c.base_only === 1 ? "" : "s"} ${esc(w.base.word)}</b>`);
   }
   if (c.compared_only) {
-    parts.push(`<b class="tone-${w.compared.tone}">${c.compared_only.toLocaleString()} line${
-      c.compared_only === 1 ? "" : "s"} ${w.compared.word}</b>`);
+    parts.push(`<b class="tone-${esc(w.compared.tone)}">${cnt(c.compared_only)} line${
+      c.compared_only === 1 ? "" : "s"} ${esc(w.compared.word)}</b>`);
   }
   const other = c.compared_only
-    ? ` The ${w.compared.word} lines are shown where they belong, with their own numbers — `
+    ? ` The ${esc(w.compared.word)} lines are shown where they belong, with their own numbers — `
       + `they are not in the file you are reading.`
     : "";
   return `Against <code>${esc(shortRev)}</code>: ${
@@ -16577,10 +16586,10 @@ function codeNote() {
        line has no column we can honestly give it, so it is not underlined -- and a name
        that is not clickable, with nothing said about it, reads as a name the map does not
        know. */
-    const un = CODEFILE.unplaced ? `, ${CODEFILE.unplaced} overlapping and left plain` : "";
+    const un = CODEFILE.unplaced ? `, ${plainNum(CODEFILE.unplaced)} overlapping and left plain` : "";
     /* Named, so the count can be checked against the file it is about. */
     const name = state.codeFile.split("/").pop();
-    return `${esc(name)}: ${n.toLocaleString()} lines, ${links} clickable${un}`;
+    return `${esc(name)}: ${cnt(n)} lines, ${links} clickable${un}`;
   }
   const { rows, filtered } = matchingFiles();
   if (!filtered) return `${FILES.length.toLocaleString()} files — open one, or search names or source`;
@@ -16589,8 +16598,8 @@ function codeNote() {
    * still has the whole answer. Saying only the file half of it read as the whole answer,
    * and a search that found 782 lines looked like a search that found nothing. */
   const inside = SEARCH && SEARCH.ok && SEARCH.total
-    ? ` · ${SEARCH.total.toLocaleString()} line${SEARCH.total === 1 ? "" : "s"} inside `
-      + `${SEARCH.files.toLocaleString()} file${SEARCH.files === 1 ? "" : "s"}`
+    ? ` · ${cnt(SEARCH.total)} line${SEARCH.total === 1 ? "" : "s"} inside `
+      + `${cnt(SEARCH.files)} file${SEARCH.files === 1 ? "" : "s"}`
     : "";
   const names = rows.length
     ? `${rows.length.toLocaleString()} of ${FILES.length.toLocaleString()} named “${esc(state.codeQ)}”`
@@ -16749,12 +16758,12 @@ function searchNote() {
   if (SEARCH.loading) return "searching the source…";
   if (!SEARCH.ok) return `<span class="warn">${esc(SEARCH.reason || "that could not be searched")}</span>`;
   const q = esc(state.codeQ.trim());
-  const scope = `${SEARCH.scanned.toLocaleString()} file${SEARCH.scanned === 1 ? "" : "s"}, `
-              + `${SEARCH.lines.toLocaleString()} lines`;
+  const scope = `${cnt(SEARCH.scanned)} file${SEARCH.scanned === 1 ? "" : "s"}, `
+              + `${cnt(SEARCH.lines)} lines`;
   /* An analysed file the sidecar cannot open was searched by nobody. A search quietly
      covering 620 of 626 files is a silent filter, and the reader is entitled to know. */
   const short = SEARCH.unheld
-    ? ` — ${SEARCH.unheld.toLocaleString()} analysed file${SEARCH.unheld === 1 ? "" : "s"} `
+    ? ` — ${cnt(SEARCH.unheld)} analysed file${SEARCH.unheld === 1 ? "" : "s"} `
       + `not held in the sidecar and not searched`
     : "";
   if (!SEARCH.total) {
@@ -16766,8 +16775,8 @@ function searchNote() {
     }
     return `nothing matches “${q}” in ${scope}.${short}`;
   }
-  const files = `${SEARCH.files.toLocaleString()} file${SEARCH.files === 1 ? "" : "s"}`;
-  const head = `${SEARCH.total.toLocaleString()} line${SEARCH.total === 1 ? "" : "s"} `
+  const files = `${cnt(SEARCH.files)} file${SEARCH.files === 1 ? "" : "s"}`;
+  const head = `${cnt(SEARCH.total)} line${SEARCH.total === 1 ? "" : "s"} `
              + `in ${files}, of ${scope}`;
   return SEARCH.broad
     ? `${head} — too broad to open one for you. Keep typing, or open any.${short}`
@@ -16786,9 +16795,9 @@ function searchList() {
         <button class="nav-pkgtoggle" data-searchopen="${esc(r.path)}" aria-expanded="${open}"
                 title="${open ? "Collapse" : "Expand"} ${esc(r.path)}"><span class="caret">▼</span></button>
         <button class="nav-pkgname srch-path" data-searchopen="${esc(r.path)}" data-titled="1"
-                title="${esc(r.module)} — ${r.n.toLocaleString()} matching line${r.n === 1 ? "" : "s"}, first at line ${r.first}">
+                title="${esc(r.module)} — ${cnt(r.n)} matching line${r.n === 1 ? "" : "s"}, first at line ${plainNum(r.first)}">
           <span class="navsub">${esc(dirOf(r.path))}</span>${esc(baseOf(r.path))}
-          <span class="n">${r.n.toLocaleString()}</span></button>
+          <span class="n">${cnt(r.n)}</span></button>
       </div>
       ${open ? `<div class="srch-hits">${searchHitsHtml(r)}</div>` : ""}
     </div>`;
@@ -16814,8 +16823,8 @@ function searchHitsHtml(row) {
   if (!got.hits.length) return `<div class="nav-note">no lines here now</div>`;
   return got.hits.map(h => `
     <div class="srch-hit">
-      <button class="srch-n" data-searchgo="${esc(row.path)}" data-searchline="${h.line}"
-              data-titled="1" title="Open ${esc(row.path)} at line ${h.line}">${h.line}</button>
+      <button class="srch-n" data-searchgo="${esc(row.path)}" data-searchline="${plainNum(h.line)}"
+              data-titled="1" title="Open ${esc(row.path)} at line ${plainNum(h.line)}">${plainNum(h.line)}</button>
       <code class="srch-code">${codeLineHtml(h.text, h.links, h.at)}</code>
       ${/* **Always emitted, empty or not**, and that is a grid decision rather than a
              stylistic one. `.srch-hit` is a grid, so children land in columns in document
@@ -16861,7 +16870,7 @@ function codeFileList() {
       fileLaneCount()}</span></div>
     <div class="nav-items" id="codeFileRows">${fileRowsHtml(rows)}</div>
     <div id="codeInside">${inside ? `<div class="lane-head">Inside<span class="n">${
-      SEARCH && SEARCH.ok ? SEARCH.total.toLocaleString() : ""}</span></div>${inside}` : ""}</div>`;
+      SEARCH && SEARCH.ok ? cnt(SEARCH.total) : ""}</span></div>${inside}` : ""}</div>`;
 }
 
 /* How many files the name filter is showing, in the words rule 32 asks for: the number
@@ -16941,13 +16950,13 @@ function fileRowsHtml(rows) {
   return rows.map(f => {
     const chg = fileChip(f.path);
     return `
-    <button class="nav-item codefile${chg.cls}" data-nav="file" data-navid="${esc(f.path)}"
-            data-titled="1" title="${esc(f.module)} — ${f.lines.toLocaleString()} lines, ${
-              f.routines} routines, ${f.boundaries} boundaries, ${f.ids} governance ids${
+    <button class="nav-item codefile${esc(chg.cls)}" data-nav="file" data-navid="${esc(f.path)}"
+            data-titled="1" title="${esc(f.module)} — ${cnt(f.lines)} lines, ${
+              plainNum(f.routines)} routines, ${plainNum(f.boundaries)} boundaries, ${plainNum(f.ids)} governance ids${
               chg.title ? " — " + esc(chg.title) : ""}"
             ${f.path === state.codeFile ? 'aria-current="true"' : ""}>
       <span class="navsub">${esc(dirOf(f.path))}</span>${esc(baseOf(f.path))}
-      <span class="n">${f.lines.toLocaleString()}</span>
+      <span class="n">${cnt(f.lines)}</span>
       ${/* **After the count, and that is not a style choice.** `dressNavItems` gathers a
             row's loose text nodes into a `.navlabel` and re-inserts it immediately before
             `.n` — so an element written between the file name and the count ends up
@@ -16959,7 +16968,7 @@ function fileRowsHtml(rows) {
             right-hand edge, which is the better row anyway. Found by looking at the pane
             (rule 51's cousin: a rule about markup that another function silently
             rewrites). */""}
-      ${chg.glyph ? `<span class="filechg" aria-hidden="true">${chg.glyph}</span>` : ""}
+      ${chg.glyph ? `<span class="filechg" aria-hidden="true">${esc(chg.glyph)}</span>` : ""}
     </button>`;
   }).join("");
 }
@@ -17206,8 +17215,8 @@ function codeBody() {
     for (const run of runs) {
       run.lines.forEach((text, k) => {
         const n = run.first + k;
-        rows.push(`<span class="cl ghost chg tone-${ov.compared.tone}">` +
-          `<span class="cn ghostn" title="line ${n} of the compared version">${n}</span>` +
+        rows.push(`<span class="cl ghost chg tone-${esc(ov.compared.tone)}">` +
+          `<span class="cn ghostn" title="line ${plainNum(n)} of the compared version">${plainNum(n)}</span>` +
           `<span class="cm">${signOf(ov.compared.tone)}</span>` + (esc(text) || "&nbsp;") +
           `</span>`);
       });
@@ -17224,10 +17233,10 @@ function codeBody() {
        one glyph wide and there is no room for both. The marks are still on the row's title
        and in the centre's margin, which has the width for them -- what a narrow pane can
        say is *this line is not in the other version*, which is the thing being asked. */
-    rows.push(`<span class="cl${gone ? ` chg tone-${ov.base.tone}` : ""}" id="codeline-${n}">` +
-      `<span class="cn">${n}</span>` +
+    rows.push(`<span class="cl${gone ? ` chg tone-${esc(ov.base.tone)}` : ""}" id="codeline-${plainNum(n)}">` +
+      `<span class="cn">${plainNum(n)}</span>` +
       `<span class="cm"${title ? ` title="${esc(title)}" data-titled="1"` : ""}>${
-        gone ? signOf(ov.base.tone) : glyphs}</span>` +
+        gone ? signOf(ov.base.tone) : esc(glyphs)}</span>` +
       codeLineHtml(text, byLine.get(n)) + `</span>`);
     if (ov) ghost(n);
   });
@@ -17367,11 +17376,11 @@ const NAV_GROUPS = [
          answers. `nav-chgnote` adds only the spacing, because this one sits *inside* a
          `.nav-note` and a second one would double its padding. */
       const also = chg ? `<div class="nav-chgnote chgnote">${chg}</div>` : "";
-      if (!filtered) return `${total.toLocaleString()} in ${pkgs} — open one, or search${also}`;
+      if (!filtered) return `${cnt(total)} in ${pkgs} — open one, or search${also}`;
       const q = esc(state.routineQ.trim());
       return (autoOpen
-        ? `${total.toLocaleString()} match “${q}”, in ${pkgs}`
-        : `${total.toLocaleString()} match “${q}” — too many to open, in ${pkgs}. `
+        ? `${cnt(total)} match “${q}”, in ${pkgs}`
+        : `${cnt(total)} match “${q}” — too many to open, in ${pkgs}. `
           + `Keep typing, or open one.`) + also;
     },
     /* A body rather than items, because these rows are two levels deep. Routed through the
@@ -17565,9 +17574,9 @@ const NAV_GROUPS = [
       /* The denominator, in the one place a reader meets these lanes first. Four lanes
          holding 793 of 9,625 points is a claim about the other 8,832, and the two
          numbers that make it credible are the quiet ones. */
-      return `${(ALGOS.points || 0).toLocaleString()} loops and decisions were measured
-        — ${(q.still_loops || 0).toLocaleString()} loops move nothing and
-        ${(q.guards || 0).toLocaleString()} branches are refusals`;
+      return `${cnt(ALGOS.points || 0)} loops and decisions were measured
+        — ${cnt(q.still_loops || 0)} loops move nothing and
+        ${cnt(q.guards || 0)} branches are refusals`;
     },
     items: () => ALGOLANES.map(l => ({
       nav: "algorithms", label: l.title, sel: l.key,
@@ -17649,12 +17658,12 @@ function changeNote() {
      lanes with it. `identical` is computed once, over every band and every presence line,
      by the side that knows them all. */
   if (CHANGES.identical) return lost + "no differences found";
-  const bits = lost ? [state.revNote] : [];
+  const bits = lost ? [esc(state.revNote)] : [];
   /* The note is the one place these words appear before the bands do, so it wears the same
      colours -- a reader who reads "53 added" in red and then finds the band in green has
      been told two things (rule 13, in a sentence). */
   for (const [key, w] of diffBands()) {
-    if (c[key]) bits.push(`<span class="tone-${w.tone}">${c[key]} ${w.word}</span>`);
+    if (c[key]) bits.push(`<span class="tone-${esc(w.tone)}">${plainNum(c[key])} ${esc(w.word)}</span>`);
   }
   /* In the channel, like the two above it. The note's own rule is that it wears the same
      colours the bands do -- a reader told one thing here and another below has been told
@@ -17666,7 +17675,7 @@ function changeNote() {
   /* Stated even when it is the only thing that happened, and stated as what it is: the
      largest band in ordinary work, and the least interesting. */
   if (c.explained_only) {
-    bits.push(`<span class="tone-moved">${c.explained_only} explained differently</span>`);
+    bits.push(`<span class="tone-moved">${plainNum(c.explained_only)} explained differently</span>`);
   }
   /* Both non-routine tables, walked rather than named, so a band added to either is stated
      in the navigator's note without a second place remembering (rule 36). Without this the
@@ -17675,12 +17684,12 @@ function changeNote() {
   for (const tbl of [CHANGE_FILE_BANDS, CHANGE_STRUCT_BANDS]) {
     for (const [k, b] of Object.entries(tbl)) {
       if (c[k]) {
-        bits.push(`<span class="tone-${esc(b.tone || "moved")}">${c[k]} ${
-          c[k] === 1 ? b.stat1 : b.stat}</span>`);
+        bits.push(`<span class="tone-${esc(b.tone || "moved")}">${plainNum(c[k])} ${
+          esc(c[k] === 1 ? b.stat1 : b.stat)}</span>`);
       }
     }
   }
-  if (c.edited_only) bits.push(`${c.edited_only} edited without changing what they do`);
+  if (c.edited_only) bits.push(`${plainNum(c.edited_only)} edited without changing what they do`);
   /* Reachable, and it is not the same sentence as the one above. `identical` is false
      whenever *anything* moved, and the terms named here are routines and modules — so a
      pair whose only difference is a table or a constant arrives with nothing to say. It
@@ -17713,9 +17722,9 @@ function changeList() {
     if (!rows.length) return "";
     const open = state.changeBand === key;
     return `<div class="chgband">
-      <button class="nav-head sub" data-changeband="${key}" aria-expanded="${open}">
-        <span class="nav-title${tone ? " tone-" + tone : ""}">${title}</span>
-        <span class="n num${tone ? " tone-" + tone : ""}">${rows.length}</span>
+      <button class="nav-head sub" data-changeband="${esc(key)}" aria-expanded="${open}">
+        <span class="nav-title${tone ? " tone-" + esc(tone) : ""}">${esc(title)}</span>
+        <span class="n num${tone ? " tone-" + esc(tone) : ""}">${rows.length}</span>
       </button>
       ${open ? `<div class="nav-items">
         ${why ? `<p class="hint" style="margin:.2rem .5rem .4rem">${why}</p>` : ""}
@@ -17783,8 +17792,8 @@ function modgroup(key, b, rows) {
   const open = state.changeBand === key;
   return `<div class="chgband">
       <button class="nav-head sub" data-changeband="${esc(key)}" aria-expanded="${open}">
-        <span class="nav-title tone-${b.tone || "moved"}">${b.title}</span>
-        <span class="n num tone-${b.tone || "moved"}">${rows.length}</span>
+        <span class="nav-title tone-${esc(b.tone || "moved")}">${esc(b.title)}</span>
+        <span class="n num tone-${esc(b.tone || "moved")}">${rows.length}</span>
       </button>
       ${open ? `<div class="nav-items">
         <p class="hint" style="margin:.2rem .5rem .4rem">${b.why}</p>
@@ -18016,7 +18025,7 @@ function navItemHtml(i) {
             inside a directory (rule 71). Placed last it survives that move and lands in a
             column of its own down the right-hand edge. */""}
       ${i.chg && i.chg.glyph
-        ? `<span class="${esc(i.chg.cls.trim())}" aria-hidden="true">${i.chg.glyph}</span>`
+        ? `<span class="${esc(i.chg.cls.trim())}" aria-hidden="true">${esc(i.chg.glyph)}</span>`
         : ""}
     </button>`;
 }
@@ -18065,7 +18074,7 @@ function buildNav() {
       <div class="nav-headwrap">
         <button class="nav-head" data-toggle>
           <span class="caret">▼</span> ${esc(g.title)}
-          <span class="count">${total.toLocaleString()}</span>
+          <span class="count">${cnt(total)}</span>
         </button>
         ${/* Above the list, not under it. It used to sit after the items, so
              "showing 200 of 4,734" was reachable only by scrolling past the two hundred
@@ -18157,7 +18166,7 @@ function paintPrograms(rows) {
   const prog = $("#prog");
   if (!prog) return;
   prog.innerHTML = rows.map(p => {
-    const n = p.files ? ` — ${Number(p.files).toLocaleString()} files` : "";
+    const n = p.files ? ` — ${cnt(p.files)} files` : "";
     /* **Listed and marked, never dropped.** A directory under the output root with no
        graph in it is a program that cannot be opened, which is a different fact from a
        program that does not exist — and only one of them is worth a reader's sentence
@@ -18374,13 +18383,13 @@ function aboutDialog() {
       ].filter(Boolean).join(" &middot; "));
   const c = d.counts || {};
   row("What it holds", [
-        c.files ? `${Number(c.files).toLocaleString()} files` : "",
-        c.routines ? `${Number(c.routines).toLocaleString()} routines` : "",
+        c.files ? `${cnt(c.files)} files` : "",
+        c.routines ? `${cnt(c.routines)} routines` : "",
         /* `null` is *nobody scanned any*, `0` is *there are none*. Documentation is an
            optional input (design rule 11) and the two absences are different. */
         c.documents === null || c.documents === undefined
           ? "<span class=\"about-dim\">documentation not scanned</span>"
-          : `${Number(c.documents).toLocaleString()} documents`,
+          : `${cnt(c.documents)} documents`,
       ].filter(Boolean).join(" &middot; "));
   /* **What it was read from, and never what this build can read.** The same claim the
      mirror page makes in prose, as the count it comes from: a map holding four
@@ -18390,7 +18399,7 @@ function aboutDialog() {
   const langs = d.languages || [];
   row("Read from", langs.length
         ? langs.map(l => `${esc(l.display || l.lang)} <span class="about-dim">${
-            Number(l.files).toLocaleString()}</span>`).join(" &middot; ")
+            cnt(l.files)}</span>`).join(" &middot; ")
         : "<i>this map records no language for any of its files</i>");
   if (d.analysis_args && d.analysis_args.recorded && d.analysis_args.value) {
     row("It was told", esc(d.analysis_args.value));
@@ -18428,14 +18437,14 @@ function aboutDialog() {
                     crate: "this program's own types, by a derive or another crate's trait" };
     const sum = (xs) => xs.reduce((n, [, k]) => n + k, 0);
     const list = (xs, words) => xs.slice(0, 10).map(([k, n]) =>
-      `<li>${n.toLocaleString()} ${esc(words[k] || k)}</li>`).join("")
-      + (xs.length > 10 ? `<li>${(xs.length - 10).toLocaleString()} more</li>` : "");
+      `<li>${cnt(n)} ${esc(words[k] || k)}</li>`).join("")
+      + (xs.length > 10 ? `<li>${cnt(xs.length - 10)} more</li>` : "");
     row("Where it stops",
-      (fr.outside.length ? `${sum(fr.outside).toLocaleString()} calls leave the program:
+      (fr.outside.length ? `${cnt(sum(fr.outside))} calls leave the program:
          <ul class="about-residue">${list(fr.outside, named)}</ul>` : "")
-      + (fr.unresolved.length ? `${sum(fr.unresolved).toLocaleString()} have no edge, and
+      + (fr.unresolved.length ? `${cnt(sum(fr.unresolved))} have no edge, and
          why: <ul class="about-residue">${list(fr.unresolved, FRONTIER_WHY)}</ul>` : "")
-      + (fr.unsaid ? `<i>${fr.unsaid.toLocaleString()} more whose reader does not say</i>` : ""));
+      + (fr.unsaid ? `<i>${cnt(fr.unsaid)} more whose reader does not say</i>` : ""));
   }
 
   /* Commands sent by name from one process to another (`resolve/ipc.py`): DunneNote's
@@ -18447,12 +18456,12 @@ function aboutDialog() {
   if (bn) {
     const st = bn.status || {};
     const left = Object.keys(BY_NAME_WHY).filter(k => st[k])
-      .map(k => `<li>${st[k].toLocaleString()} ${esc(BY_NAME_WHY[k])}</li>`).join("");
+      .map(k => `<li>${cnt(st[k])} ${esc(BY_NAME_WHY[k])}</li>`).join("");
     row("Between languages",
-      `${(st.linked || 0).toLocaleString()} of ${bn.sites.toLocaleString()} sites that send a
+      `${cnt(st.linked || 0)} of ${cnt(bn.sites)} sites that send a
        command name are linked ${esc(bn.how)} to the command that answers it, drawn dashed;
-       ${bn.named.toLocaleString()} of ${bn.commands.toLocaleString()} commands are named,
-       ${bn.registered.toLocaleString()} registered`
+       ${cnt(bn.named)} of ${cnt(bn.commands)} commands are named,
+       ${cnt(bn.registered)} registered`
       + (left ? `<ul class="about-residue">${left}</ul>` : ""));
   }
 
@@ -18463,8 +18472,8 @@ function aboutDialog() {
   const bd = d.by_dispatch;
   if (bd) {
     row("Dispatch",
-      `${bd.calls.toLocaleString()} calls are dispatched to one of several bodies; reach
-       follows them ${esc(bd.how)} into ${bd.bodies.toLocaleString()} bodies, any of which
+      `${cnt(bd.calls)} calls are dispatched to one of several bodies; reach
+       follows them ${esc(bd.how)} into ${cnt(bd.bodies)} bodies, any of which
        may run, and none is drawn as an edge`);
   }
 
@@ -19705,19 +19714,19 @@ function placeHoverCard() {
 function hoverTouchRow(t) {
   if (t.what === "table") {
     const w = t.writes || 0, r = t.reads || 0;
-    const dir = [w ? `${w}w` : "", r ? `${r}r` : ""].filter(Boolean).join(" ");
+    const dir = [w ? `${plainNum(w)}w` : "", r ? `${plainNum(r)}r` : ""].filter(Boolean).join(" ");
     return `<span class="hc-t"><i class="gl">▤</i>${esc(t.first)}${
       dir ? ` <b>${dir}</b>` : ""}</span>`;
   }
   if (t.what === "artefact") {
     return `<span class="hc-t"><i class="gl">▣</i>${esc(t.first)}${
-      t.n > 1 ? ` <b>${t.n}</b>` : ""}</span>`;
+      t.n > 1 ? ` <b>${plainNum(t.n)}</b>` : ""}</span>`;
   }
   /* `▤` is the database glyph and a table row already carries it, so a SQL statement
      with no table of its own gets the same mark and reads as one more of the same
      family -- which is exactly what it is. Everything else takes its own kind's glyph. */
   const glyph = t.what === "sql" ? "▤" : t.what === "net" ? "◆" : (BKIND_GLYPH[t.kind] || "◇");
-  return `<span class="hc-t"><i class="gl">${glyph}</i>${esc(t.kind.toLowerCase())} <b>${t.n}</b>${
+  return `<span class="hc-t"><i class="gl">${glyph}</i>${esc(t.kind.toLowerCase())} <b>${plainNum(t.n)}</b>${
     t.first ? ` <span class="dim">${esc(t.first)}</span>` : ""}</span>`;
 }
 
@@ -19767,7 +19776,7 @@ function hoverSkeleton(h) {
     <div class="hc-meta">
       ${where ? `<span class="hc-where mono">${esc(where)}</span>` : ""}
       <span class="hc-fan" title="callers and callees, one hop"
-        >${h.degIn}← ${h.degOut}→</span>
+        >${plainNum(h.degIn)}← ${plainNum(h.degOut)}→</span>
       <span class="hc-plate">${esc(plate)}</span>
       ${d.class_name ? `<span class="kind-tag">${esc(d.class_name)}</span>` : ""}
       ${d.is_async ? `<span class="kind-tag">async</span>` : ""}
@@ -19914,32 +19923,32 @@ function hoverDetailHtml(card, needWhere) {
   if (needWhere && card.file) {
     const file = String(card.file).split("/").slice(-1)[0];
     bits.push(`<div class="hc-meta"><span class="hc-where mono">${esc(file)}${
-      card.line_start ? `:${card.line_start}` : ""}</span></div>`);
+      card.line_start ? `:${plainNum(card.line_start)}` : ""}</span></div>`);
   }
 
   if (card.kind === "ROUTINE") {
     const meas = [
-      card.lines ? `${card.lines} lines` : "",
-      card.comments ? `${card.comments} comment${card.comments === 1 ? "" : "s"}` : "",
+      card.lines ? `${plainNum(card.lines)} lines` : "",
+      card.comments ? `${plainNum(card.comments)} comment${card.comments === 1 ? "" : "s"}` : "",
       /* The calls the graph cannot draw. Without it the card says `5→` while the
          inspector says `Out 8` about the same routine, both correct and neither saying
          which population it counted -- rule 32. Five reach a routine this map holds and
          three leave the program, so the arithmetic closes as soon as it is stated. */
-      card.externals ? `${card.externals} external` : "",
+      card.externals ? `${plainNum(card.externals)} external` : "",
     ].filter(Boolean).join(" · ");
     if (meas) bits.push(`<div class="hc-meas">${meas}</div>`);
   } else if (card.kind === "BOUNDARY") {
-    bits.push(`<div class="hc-meas">${card.hits.toLocaleString()} touch${
-      card.hits === 1 ? "" : "es"} from ${card.callers.toLocaleString()} routine${
+    bits.push(`<div class="hc-meas">${cnt(card.hits)} touch${
+      card.hits === 1 ? "" : "es"} from ${cnt(card.callers)} routine${
       card.callers === 1 ? "" : "s"}${card.direction ? ` · ${esc(card.direction)}` : ""}
       <span class="badge external">OUTSIDE</span></div>`);
   } else if (card.kind === "ARTEFACT") {
-    bits.push(`<div class="hc-meas">named ${card.mentions.toLocaleString()} time${
-      card.mentions === 1 ? "" : "s"} by ${card.namers.toLocaleString()} routine${
+    bits.push(`<div class="hc-meas">named ${cnt(card.mentions)} time${
+      card.mentions === 1 ? "" : "s"} by ${cnt(card.namers)} routine${
       card.namers === 1 ? "" : "s"}${card.akind ? ` · ${esc(card.akind)}` : ""}</div>`);
   } else if (card.kind === "STRUCTURE") {
     bits.push(`<div class="hc-meas">${esc(card.struct_kind || "")}${
-      card.fields ? ` · ${card.fields} field${card.fields === 1 ? "" : "s"}` : ""}</div>`);
+      card.fields ? ` · ${plainNum(card.fields)} field${card.fields === 1 ? "" : "s"}` : ""}</div>`);
   } else if (card.kind === "CONSTANT") {
     /* **Bounded, and it says by how much.** This put the whole value in the DOM and let CSS
        clamp it to three lines -- which is a filter with nothing on screen to say a filter
@@ -20416,16 +20425,16 @@ function countLine(c) {
     : "";
   return plates + `${esc(names.slice(0, 3).join(", "))}${
       names.length > 3 ? ` +${names.length - 3}` : ""} · ` +
-    `<b class="num">${(c.selected || 0).toLocaleString()}</b> nodes · ` +
-    `<b class="num">${(c.within || 0).toLocaleString()}</b> within · ` +
-    `<b class="num">${(c.crossing || 0).toLocaleString()}</b> crossing · ` +
+    `<b class="num">${cnt(c.selected || 0)}</b> nodes · ` +
+    `<b class="num">${cnt(c.within || 0)}</b> within · ` +
+    `<b class="num">${cnt(c.crossing || 0)}</b> crossing · ` +
     /* Said only where there is one: a command sent by name, drawn dashed, is a different
      * claim from a call (rule 32), and a map with no client has nothing to count. */
-    (c.byName ? `<b class="num">${c.byName.toLocaleString()}</b> by name, dashed · ` : "") +
-    `<b class="num">${(c.excluded || 0).toLocaleString()}</b> ${c.excludedBy}` +
+    (c.byName ? `<b class="num">${cnt(c.byName)}</b> by name, dashed · ` : "") +
+    `<b class="num">${cnt(c.excluded || 0)}</b> ${esc(c.excludedBy)}` +
     /* Design rule 1: closing a plate's gap removes it from the picture, and a shorter
      * stack is indistinguishable from a smaller program by looking. */
-    (c.collapsed ? ` · <b class="num">${c.collapsed.toLocaleString()}</b> plates collapsed` : "") +
+    (c.collapsed ? ` · <b class="num">${cnt(c.collapsed)}</b> plates collapsed` : "") +
     /* Design rule 1 again, and rule 32: the number says what it counts. A thread can select
      * ninety-nine routines and only two dozen get an arrow, and two dozen arrows over a
      * selection of ninety-nine looks exactly like a selection of two dozen. Silent only
@@ -20441,8 +20450,8 @@ function countLine(c) {
        picture answers to the zoom. Silent when everything lit got a box: "41 of 41" is
        noise, and the diagram is then simply the picture. */
     (c.boxesDotted
-      ? ` · <b class="num">${(c.boxes || 0).toLocaleString()}</b> boxed · ` +
-        `<b class="num">${c.boxesDotted.toLocaleString()}</b> still dots ` +
+      ? ` · <b class="num">${cnt(c.boxes || 0)}</b> boxed · ` +
+        `<b class="num">${cnt(c.boxesDotted)}</b> still dots ` +
         `<span class="muted">— zoom in for more</span>`
       : "") +
     /* **How many crossings stand upright, and it is a sentence about the drawing.**
@@ -20460,10 +20469,10 @@ function countLine(c) {
      * straightened is one two plates each want somewhere different, and that is a fact
      * about the program rather than a blemish on the picture. */
     (state.plateLayout === "force" && c.crossing
-      ? ` · <b class="num">${(c.upright || 0).toLocaleString()}</b> of <b class="num">${
-          c.crossing.toLocaleString()}</b> drawn upright` +
+      ? ` · <b class="num">${cnt(c.upright || 0)}</b> of <b class="num">${
+          cnt(c.crossing)}</b> drawn upright` +
         (c.crossing > c.upright
-          ? ` <span class="muted">— ${(c.crossing - (c.upright || 0)).toLocaleString()} lean,`
+          ? ` <span class="muted">— ${cnt(c.crossing - (c.upright || 0))} lean,`
             + ` two plates wanting them in different places</span>`
           : "")
       : "") +
@@ -20474,12 +20483,12 @@ function countLine(c) {
        here rather than left as a third. Silent at zero, like the box counts: "0 more" is
        furniture. */
     (c.hiddenLabels
-      ? ` · <b class="num">${c.hiddenLabels.toLocaleString()}</b> unnamed ` +
+      ? ` · <b class="num">${cnt(c.hiddenLabels)}</b> unnamed ` +
         `<span class="muted">— more names than the picture can hold</span>`
       : "") +
     (c.focusLocked ? ` · <span class="muted">focus: only what is lit answers</span>` : "") +
     (c.pointersWanted > c.pointers
-      ? ` · <b class="num">${c.pointers}</b> of <b class="num">${c.pointersWanted}</b> pointers`
+      ? ` · <b class="num">${plainNum(c.pointers)}</b> of <b class="num">${plainNum(c.pointersWanted)}</b> pointers`
       : "") +
     /* A walked path that does not say how long it is, is a selection growing silently --
      * design rule 1, and the reason "keeps the path" needs a way back stated beside it.
@@ -20608,12 +20617,12 @@ function renderGraphFurniture() {
   const ctlOpen = panelIsOpen("controls");
   hud.innerHTML = `
     <div class="hudbox ${hudOpen ? "" : "closed"}" id="panel-hud">
-      <button class="hudhead" data-fold="hud" aria-expanded="${hudOpen}"
+      <button class="hudhead" data-fold="hud" aria-expanded="${esc(hudOpen)}"
               aria-controls="panel-hud-body">
         <span class="chev">${hudOpen ? "▾" : "▸"}</span>
       <div><b class="num" id="gfps">${fps ? fps.toFixed(0) : "–"}</b> fps ·
-        <b class="num">${(c.nodes || 0).toLocaleString()}</b> nodes ·
-        <b class="num">${c.disks || 0}</b> plates</div>
+        <b class="num">${cnt(c.nodes || 0)}</b> nodes ·
+        <b class="num">${plainNum(c.disks || 0)}</b> plates</div>
       </button>
       <div class="hudbody" id="panel-hud-body">
         <div class="muted" id="gcounts">${line}</div>
@@ -20666,7 +20675,7 @@ function renderGraphFurniture() {
          own readout, never through a full re-render. The ribbon's summary is on that same
          narrow path -- updateControlsSummary(), never a rebuild. -->
     <div class="hudbox ${ctlOpen ? "" : "closed"}" id="panel-controls">
-      <button class="hudhead" data-fold="controls" aria-expanded="${ctlOpen}"
+      <button class="hudhead" data-fold="controls" aria-expanded="${esc(ctlOpen)}"
               aria-controls="panel-controls-body">
         <span class="chev">${ctlOpen ? "▾" : "▸"}</span>
         <span class="muted" id="gctlsum">${controlsSummary()}</span>
@@ -20679,17 +20688,17 @@ function renderGraphFurniture() {
       <label style="display:flex;align-items:center;gap:.35rem">
         <span class="muted" style="width:3.2rem">spacing</span>
         <input id="gspacing" type="range" min="1.05" max="4" step="0.05"
-               value="${state.nodeSpacing}" aria-label="Space kept between nodes, in diameters">
+               value="${esc(state.nodeSpacing)}" aria-label="Space kept between nodes, in diameters">
         <span class="muted num" id="gsizeval">${(+state.nodeSpacing).toFixed(2)}×</span>
       </label>
       ${[["gspreadx", "across", "spreadX", "How far apart nodes sit left to right"],
           ["gspready", "deep",   "spreadY", "How far apart nodes sit front to back"],
           ["gspreadz", "stack",  "spreadZ", "Distance between plates"]].map(([id, label, key, aria]) => `
       <label style="display:flex;align-items:center;gap:.35rem">
-        <span class="muted" style="width:3.2rem">${label}</span>
-        <input id="${id}" type="range" min="0.05" max="6" step="0.05"
-               value="${state[key]}" aria-label="${aria}">
-        <span class="muted num" id="${id}val">${(+state[key]).toFixed(2)}×</span>
+        <span class="muted" style="width:3.2rem">${esc(label)}</span>
+        <input id="${esc(id)}" type="range" min="0.05" max="6" step="0.05"
+               value="${esc(state[key])}" aria-label="${esc(aria)}">
+        <span class="muted num" id="${esc(id)}val">${(+state[key]).toFixed(2)}×</span>
       </label>`).join("")}
       ${/* **How much a plate's width says about how much it holds.** Beside the spreads
             because it multiplies them and answers the neighbouring question: they widen
@@ -20708,7 +20717,7 @@ function renderGraphFurniture() {
       <label style="display:flex;align-items:center;gap:.35rem">
         <span class="muted" style="width:3.2rem">width</span>
         <input id="gwidth" type="range" min="0" max="1" step="0.05"
-               value="${plateSizeNow()}"
+               value="${plainNum(plateSizeNow())}"
                aria-label="How much a plate's width says about how much it holds">
         <span class="muted num" id="gwidthval">${plateSizeNow().toFixed(2)}</span>
       </label>
@@ -20770,7 +20779,7 @@ function renderGraphFurniture() {
           plateLayoutBusy ? "solving…"
             : (plateLayoutNote && plateLayoutNote.failed) ? "could not be solved"
             : (plateLayoutNote && state.plateLayout === "force")
-              ? `${Number(plateLayoutNote.ms).toLocaleString()} ms on the ${
+              ? `${cnt(plateLayoutNote.ms)} ms on the ${
                   plateLayoutNote.backend === "gpu" ? "graphics card" : "processor"}`
               : ""}</span>
       </div>
@@ -20780,7 +20789,7 @@ function renderGraphFurniture() {
                 aria-label="Which connections a picked node pulls in">
           ${[["both", "callers and callees"], ["callers", "callers only"],
              ["callees", "callees only"]].map(([v, l]) =>
-            `<option value="${v}" ${state.direction === v ? "selected" : ""}>${l}</option>`).join("")}
+            `<option value="${esc(v)}" ${state.direction === v ? "selected" : ""}>${esc(l)}</option>`).join("")}
         </select>
         <label style="display:flex;align-items:center;gap:.2rem">
           <input id="gplates" type="checkbox" ${state.showPlates ? "checked" : ""}>
@@ -20889,7 +20898,7 @@ function plateRangeNote() {
   if (!w) return `at ${at}`;
   if (w.max - w.min < 0.005) return `every plate one width · at ${at}`;
   return `${w.max.toFixed(2)}× → ${w.min.toFixed(2)}× across ${
-    w.plates.toLocaleString()} plates, by what they hold · at ${at}`;
+    cnt(w.plates)} plates, by what they hold · at ${at}`;
 }
 
 /* How many plates cannot draw their nodes as large as their own spacing allows.
@@ -20915,7 +20924,7 @@ function nodeCeilingNote() {
          + "a smaller smallest node raises the view's floor, which pulls the zoom in";
   }
   if (!c || !c.held) return "every plate draws its nodes at the size its own spacing allows";
-  return `${c.held.toLocaleString()} of ${c.plates.toLocaleString()} plates are at the ` +
+  return `${cnt(c.held)} of ${cnt(c.plates)} plates are at the ` +
          `node-size ceiling — half the gap to the plate above; widen <b>stack</b> to lift it`;
 }
 
@@ -21005,14 +21014,14 @@ function detailControlHtml() {
       <span class="muted num">${Number(st.min_disk || 1)}</span>
     </label>
     <div class="hint" style="width:100%;margin-top:.15rem">
-      <b class="num">${drawn.toLocaleString()}</b> drawn${
+      <b class="num">${cnt(drawn)}</b> drawn${
         level === "module" && folded
-          ? ` — standing for <b class="num">${folded.toLocaleString()}</b> things`
+          ? ` — standing for <b class="num">${cnt(folded)}</b> things`
           : ""}${
         merged
-          ? ` · <b class="num">${merged.toLocaleString()}</b> ${
+          ? ` · <b class="num">${cnt(merged)}</b> ${
               merged === 1 ? "plate" : "plates"} merged into <code>&lt;small&gt;</code>,
-              holding <b class="num">${movedOn.toLocaleString()}</b>`
+              holding <b class="num">${cnt(movedOn)}</b>`
           : " · no plate merged"}${
         levelNote ? ` · ${esc(levelNote)}` : ""}
     </div>
@@ -21040,13 +21049,13 @@ function connSentence() {
   if (!got) return "";
   const near = (b) => (b.bands.find(x => x.label === "the plate next door") || {}).count || 0;
   const far = (b) => (b.bands.find(x => x.label === "21 or more plates away") || {}).count || 0;
-  const n = (v) => `<b class="num">${v.toLocaleString()}</b>`;
+  const n = (v) => `<b class="num">${cnt(v)}</b>`;
   return `<div class="legnote">
     ${n(near(got.after))} of ${n(got.after.crossings)} crossings reach the plate next door,
     against ${n(near(got.before))} by size${
       far(got.after) < far(got.before)
         ? ` · ${n(far(got.before))} used to span 21 plates or more, now ${n(far(got.after))}`
-        : ""} · <b class="num">${got.saved}%</b> less vertical travel${
+        : ""} · <b class="num">${plainNum(got.saved)}%</b> less vertical travel${
       got.grouped ? " · packages held above the rest" : ""}
   </div>`;
 }
@@ -21078,19 +21087,19 @@ function renderLegend() {
            ["conn", "by what they link to"],
            ["conngrp", "by what they link to, grouped"],
            ["manual", "as arranged"]].map(([v, l]) =>
-          `<option value="${v}" ${state.sortMode === v ? "selected" : ""}>${l}</option>`).join("")}
+          `<option value="${esc(v)}" ${state.sortMode === v ? "selected" : ""}>${esc(l)}</option>`).join("")}
       </select>
     </div>
     ${connSentence()}
     <div class="legrows">
       ${disks.map(d => `
-        <div class="leg ${d.kind} ${on.has(d.id) ? "on" : ""}${
+        <div class="leg ${esc(d.kind)} ${on.has(d.id) ? "on" : ""}${
              !on.has(d.id) && touched.has(d.id) ? " touched" : ""}" data-disk="${esc(d.id)}"
-             draggable="true" title="${d.nodes} nodes · ${d.shadows} shadows · ${d.edges} edges">
-          <input class="sw" type="color" value="${Graph.diskColorHex(d.id)}"
+             draggable="true" title="${plainNum(d.nodes)} nodes · ${plainNum(d.shadows)} shadows · ${plainNum(d.edges)} edges">
+          <input class="sw" type="color" value="${esc(Graph.diskColorHex(d.id))}"
                  aria-label="colour for ${esc(d.name)}">
           <button class="nm" type="button">${esc(d.name)}</button>
-          <span class="ct">${d.nodes}</span>
+          <span class="ct">${plainNum(d.nodes)}</span>
         </div>`).join("")}
     </div>
     ${detailControlHtml()}
@@ -21194,9 +21203,9 @@ function changeKeyHtml() {
   const w = diffWords();
   const row = (tone, glyph, n, label, why) => !n ? "" : `
     <div class="legkey-row">
-      <span class="legkey-dot ${tone}" aria-hidden="true">${glyph}</span>
-      <b class="num">${n.toLocaleString()}</b>
-      <span>${label}</span>${why ? `<span class="hint">${why}</span>` : ""}
+      <span class="legkey-dot ${esc(tone)}" aria-hidden="true">${glyph}</span>
+      <b class="num">${cnt(n)}</b>
+      <span>${esc(label)}</span>${why ? `<span class="hint">${why}</span>` : ""}
     </div>`;
   /* The two folds are stated, not hidden. `edited` reaches the same colour as `same`
      because "the body changed and nothing it does did" is internal computation, which this
@@ -21443,10 +21452,10 @@ const GRAPH_ACTIONS = {
      * edge kinds are named, because both were drawn -- reporting one under-states the run
      * by the other, which is rule 24 in the half of the line a first fix did not touch. */
     out.innerHTML = `median <b class="num">${r.median.toFixed(0)}</b> fps · worst ` +
-      `<b class="num">${r.worst.toFixed(0)}</b> · ${r.nodes.toLocaleString()} nodes` +
+      `<b class="num">${r.worst.toFixed(0)}</b> · ${cnt(r.nodes)} nodes` +
       (r.spheres ? " · spheres" : "") +
       (r.within + r.crossing
-        ? ` · ${r.within.toLocaleString()} within + ${r.crossing.toLocaleString()} crossing edges`
+        ? ` · ${cnt(r.within)} within + ${cnt(r.crossing)} crossing edges`
         : " · no edges drawn") +
       (r.capped ? " · no frames dropped (60 is the vsync cap; headroom unmeasured)" : "");
   },
@@ -22031,7 +22040,7 @@ function refreshCodeSearch() {
     const body = searchList();
     inside.innerHTML = body
       ? `<div class="lane-head">Inside<span class="n">${
-          SEARCH && SEARCH.ok ? SEARCH.total.toLocaleString() : ""}</span></div>${body}`
+          SEARCH && SEARCH.ok ? cnt(SEARCH.total || 0) : ""}</span></div>${body}`
       : "";
     dressNavItems();
   }

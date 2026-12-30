@@ -289,6 +289,11 @@ uv run dunneflow serve [dir] [--revision <rev>] [--port 8787] [--no-open]
 `serve` takes a program directory, an output root, or **nothing at all** and tells a
 program from a root by asking whether the directory holds a map, never by its name.
 
+It opens a browser tab, and that tab is the only thing the server answers: the page is
+[locked](15-when-it-refuses.md) to everything else on the machine. `--no-open` prints an
+address that works once, within ten minutes, for you to open yourself. Running `serve`
+again on the same maps opens another tab on the server already running.
+
 With nothing open it serves [the start page](03-the-start-page.md). `--revision` chooses
 which point in time opens as the base; it defaults to the newest, and you can change it
 from the toolbar afterwards.

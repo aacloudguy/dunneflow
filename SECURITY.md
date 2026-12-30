@@ -51,6 +51,22 @@ not, and how to report a problem. `ARCHITECTURE.md` says how each surface works;
 - **Stop signals only a run it has seen running.** A run found by its `analysis.json` is
   signalled only after that file's heartbeat has been seen to move.
 
+- **The dashboard answers the browser tab it opened, and nobody else.** Every route that
+  says anything about a map needs a token. DunneFlow opens the page with a ticket that
+  works once, for a minute, and reaches the browser through a file that is yours alone,
+  never a command line; the page trades it for a token it keeps for that tab and sends as
+  a header, never a cookie. Starting DunneFlow again while it runs proves it holds your
+  owner key without sending it. Nothing but the key is stored, so stopping the server
+  revokes every tab. `serve --no-open` prints an address that works once.
+- **Documents come from the tree's own repository.** A tree with no manifest of its own
+  takes its name and its documents from the nearest directory above it that has one, and
+  that search stops at the repository the tree is in, never reaches a home directory, and
+  does not leave a tree that is in no repository. A manifest above that is named and not
+  taken; `--part-of` or `--docs` says otherwise.
+- **A search by regular expression can be stopped.** It is matched by a second process,
+  in the dashboard and through `mcp`, which is stopped after ten seconds; the answer is
+  then a refusal and never part of a result.
+
 ## What is not defended
 
 - **Files a toolchain opens by name.** A header an `#include` reaches, or a module an
@@ -62,17 +78,15 @@ not, and how to report a problem. `ARCHITECTURE.md` says how each surface works;
 - **`dunneflow query --sql`.** It is the reader's own escape hatch on their own maps. The
   stores are read-only, and a statement may still `ATTACH` another database, creating the
   file if it is not there, or copy the map somewhere with `VACUUM INTO`.
-- **Other accounts on this machine.** The dashboard asks for no password: any program
-  that can reach `127.0.0.1` on its port, under any account, can read what it serves and
-  start an analysis as the reader. Do not run it on a machine you share with people you
-  would not show the program to.
-- **A map somebody else made.** Besides being their database, its numbers are shown as
-  numbers: a crafted map can put markup on the page, though not script. A search by
-  regular expression is not bounded in time, in the dashboard or through `mcp`.
-- **The documentation root.** A tree with no manifest of its own takes the nearest
-  directory above it that has one as its package root, and documents are read from there.
-  A stray `package.json` in a home directory makes that the home directory. `analyze`
-  prints the root it chose; `--docs` or `--part-of` names one.
+- **A program running as you.** The dashboard's owner key is a file your account can
+  read, so anything that runs as you can read it, as it can read the maps themselves. The
+  lock keeps out other accounts, sandboxes, containers and anything that only reaches the
+  port. On Windows the key is protected by your profile's own access list, not by one this
+  tool writes.
+- **A map somebody else made.** It is their database, and what it says about a program
+  is theirs to have written. What it cannot do is put markup on the page: every value from
+  a map is escaped or forced to a number before it is drawn, and a test holds every such
+  place in the main page.
 - **A rendered `.md` map in a Markdown viewer.** The map quotes the program. What a viewer
   does with raw HTML inside a quotation is the viewer's.
 - **Resource exhaustion by a very large tree.** `analyze` refuses a tree over 20,000 files

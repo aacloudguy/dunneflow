@@ -48,6 +48,14 @@ from dunneflow.mcp import tools as mcp_tools
 from dunneflow.sourcedb import SourceStore
 from dunneflow.store import Store, in_wal_mode, leave_wal
 from dunneflow.web import serve as serve_mod
+from dunneflow.web.access import Access
+
+# The page is locked (`web/access.py`): a server answers a tab that holds a token and
+# nobody else. One key and one token for this file, as a tab DunneFlow opened would hold.
+KEY = b"k" * 64
+ACCESS = Access(KEY)
+TOKEN = ACCESS.unlock(ACCESS.ticket()) or ""
+UNLOCKED = {"X-DunneFlow-Token": TOKEN}
 
 SOURCE = '''\
 import sqlite3
@@ -199,7 +207,8 @@ def served(tmp_path: Path) -> Any:
     out = _program(tmp_path)
     live = serve_mod._Live(out / "source.db", out)
     live.open(_graph(out))
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(serve_mod._Handler, live=live))
+    httpd = ThreadingHTTPServer(
+        ("127.0.0.1", 0), partial(serve_mod._Handler, live=live, access=ACCESS))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     try:
         yield f"http://127.0.0.1:{httpd.server_address[1]}", live, out
@@ -216,7 +225,8 @@ def _get(url: str) -> tuple[int, str]:
 def _ask(url: str) -> tuple[int, str, str | None]:
     """Status, body, and what the answer says about the map (`X-DunneFlow-Map`)."""
     try:
-        with urllib.request.urlopen(url, timeout=10) as r:      # noqa: S310 -- localhost
+        ask = urllib.request.Request(url, headers=UNLOCKED)
+        with urllib.request.urlopen(ask, timeout=10) as r:      # noqa: S310 -- localhost
             return r.status, r.read().decode("utf-8"), r.headers.get("X-DunneFlow-Map")
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read().decode("utf-8"), exc.headers.get("X-DunneFlow-Map")

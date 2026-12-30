@@ -302,10 +302,10 @@ because neither is DunneFlow's to fix: on **Windows** a folder chooser asked for
 background process opens behind the browser, and on **Linux** the folder picker needs zenity
 or kdialog installed, and says so by name if neither is.
 
-The 0.1.0 line is kept on the [`v1`](https://github.com/aacloudguy/dunneflow/tree/v1) branch
-and the `v1-final` tag. What is open is [`BACKLOG.md`](BACKLOG.md), and how to work on the
-tool is [`CLAUDE.md`](CLAUDE.md). The figures in [`PERFORMANCE.md`](PERFORMANCE.md) were
-measured on 0.1.0 unless marked otherwise.
+0.1.0 is kept at the [`v0.1.0`](https://github.com/aacloudguy/dunneflow/tree/v0.1.0) tag.
+What is open is [`BACKLOG.md`](BACKLOG.md), and how to work on the tool is
+[`CLAUDE.md`](CLAUDE.md). The figures in [`PERFORMANCE.md`](PERFORMANCE.md) were measured on
+0.1.0 unless marked otherwise.
 
 ## Licence
 

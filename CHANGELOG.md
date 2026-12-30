@@ -165,4 +165,4 @@ parts.
 
 ## 0.1.0
 
-The first release. Kept on the `v1` branch and the `v1-final` tag.
+The first release. Kept at the `v0.1.0` tag.

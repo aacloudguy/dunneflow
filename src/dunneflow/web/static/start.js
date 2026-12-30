@@ -179,6 +179,7 @@
   async function open(name) {
     if (OPENING) return;
     OPENING = name;
+    refuse("");
     load();
     let d;
     try {
@@ -187,12 +188,13 @@
                       { method: "POST", headers: { "X-DunneFlow": "1" } }).then(r => r.json());
     } catch (err) {
       OPENING = "";
-      say("the server could not be asked: " + err.message);
+      refuse("the server could not be asked: " + err.message);
+      load();
       return;
     }
     if (!d.started) {
       OPENING = "";
-      say(d.reason || "it was refused, with no reason given");
+      refuse(d.reason || "it was refused, with no reason given");
       load();
       return;
     }
@@ -212,7 +214,7 @@
     }
     if (d.state === "failed") {
       OPENING = "";
-      say(d.reason || "it could not be opened");
+      refuse(d.reason || "it could not be opened");
       load();
       return;
     }
@@ -233,6 +235,16 @@
 
   function say(msg) {
     document.getElementById("lead").textContent = msg;
+  }
+
+  /* Why the last program did not open. **Its own element, never the lead**: `paint` writes
+     the lead on every load, and a refusal is always followed by one, so a reason put there
+     was on screen for ten milliseconds (measured in a browser, 2026-12-30) and the click
+     read as a button that did nothing. It stays until the next program is opened. */
+  function refuse(msg) {
+    const note = document.getElementById("openNote");
+    note.textContent = msg;
+    note.hidden = !msg;
   }
 
   /* -- where maps are kept -------------------------------------------------

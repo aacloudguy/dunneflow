@@ -4431,6 +4431,8 @@ body.detached-code #trailMount { display: none !important; }
                   flex: 1 1 14rem; min-width: 0; }
 
 .start-main { min-height: 6rem; }
+/* The sentence names a path, and a path has no spaces to break at. */
+.start-refusal { overflow-wrap: anywhere; }
 .start-programs { display: flex; flex-direction: column; gap: .5rem; }
 
 /* A row is a button and looks like one. A list of names that turn out to be clickable is

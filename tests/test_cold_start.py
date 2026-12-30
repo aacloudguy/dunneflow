@@ -648,3 +648,85 @@ def test_text_from_a_program_is_escaped_for_both_kinds_of_attribute():
         for ch, entity in (("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ('"', "&quot;"),
                            ("'", "&#39;")):
             assert entity in helper, f"{name}: esc does not escape {ch!r}"
+
+
+_START_PAGE = r"""
+const fs = require("fs");
+const els = {};
+const el = (id) => els[id] ||= { id, textContent: "", innerHTML: "", hidden: true };
+const clicks = [];
+global.document = {
+  getElementById: el,
+  addEventListener: (kind, fn) => { if (kind === "click") clicks.push(fn); },
+};
+global.window = {
+  DunneFlowAnalyze: { wire() {}, resume() {}, open() {} },
+  DunneFlowSettings: { unfinishedChoice: () => "refuse", setUnfinishedChoice() {} },
+};
+const mode = process.argv[2];
+let asked = 0;
+global.fetch = async (url) => {
+  let d;
+  if (url.startsWith("/api/programs")) {
+    d = { root: "/maps", serving: "",
+          programs: [{ name: "one", openable: true, finished: true, revisions: 1 }] };
+  } else if (url.startsWith("/api/program?")) {
+    if (mode === "unreachable") throw new Error("gone");
+    asked += 1;
+    d = mode === "refused" || asked > 1 ? { started: false, reason: "WHY-" + asked }
+                                        : { started: true };
+  } else {
+    d = { state: "failed", open: false, reason: "WHY-" + asked };
+  }
+  return { json: async () => d };
+};
+const settle = () => new Promise(r => setTimeout(r, 30));
+const click = () => {
+  const button = { disabled: false, getAttribute: () => "one" };
+  clicks[0]({ target: { closest: (s) => (s === "[data-open]" ? button : null) } });
+};
+(async () => {
+  (0, eval)(fs.readFileSync(process.argv[3], "utf8"));
+  await settle();
+  const said = [];
+  click();
+  await settle();
+  said.push([el("openNote").hidden, el("openNote").textContent, el("programs").innerHTML]);
+  click();
+  const during = el("openNote").hidden;
+  await settle();
+  said.push([el("openNote").hidden, el("openNote").textContent, el("programs").innerHTML]);
+  console.log(JSON.stringify({ said, during, lead: el("lead").textContent }));
+})();
+"""
+
+
+@pytest.mark.parametrize(("mode", "first"), [
+    ("refused", "WHY-1"), ("failed", "WHY-1"), ("unreachable", "the server could not be asked")])
+def test_why_a_program_did_not_open_is_still_there_after_the_list_reloads(
+        tmp_path, mode, first):
+    """The reason used to go in the lead, and reloading the list rewrites the lead: a
+    refused map's sentence was on screen for ten milliseconds, and the click read as a
+    button wired to nothing. Seen in a browser on 2026-12-30 over six stale maps."""
+    import json
+    import shutil
+    import subprocess
+
+    from dunneflow.web.serve import STATIC
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    assert 'id="openNote"' in (STATIC / "start.html").read_text(encoding="utf-8")
+    script = tmp_path / "page.js"
+    script.write_text(_START_PAGE, encoding="utf-8")
+    ran = subprocess.run([node, str(script), mode, str(STATIC / "start.js")],
+                         capture_output=True, text=True, encoding="utf-8", timeout=30)
+    assert ran.returncode == 0, ran.stderr
+    page = json.loads(ran.stdout)
+    for hidden, text, rows in page["said"]:
+        assert not hidden and text
+        assert "opening" not in rows and "disabled" not in rows, "the row can be tried again"
+    assert page["said"][0][1].startswith(first)
+    assert page["during"], "an old reason stays up while the next program is opening"
+    assert page["lead"].startswith("One program has been mapped")

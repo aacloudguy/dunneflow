@@ -1816,8 +1816,12 @@ def extract_file(path: Path, root: Path, src: str | None = None) -> FileFacts:
 
     try:
         tree = ast.parse(src, filename=str(path))
-    except (SyntaxError, ValueError, RecursionError) as exc:
-        facts.errors.append(f"parse failed: {exc}")
+    except (SyntaxError, ValueError, RecursionError, MemoryError) as exc:
+        # `MemoryError` is what the parser raises for an expression nested past what its own
+        # stack allows ("too many nested parentheses" is a `SyntaxError`; a hundred thousand
+        # unary minuses is this one). It is a file that does not parse, and it left the run
+        # as a crash where every other such file leaves a recorded error.
+        facts.errors.append(f"parse failed: {exc or type(exc).__name__}")
         return facts
 
     # The module docstring is kept whole. It is the only statement of what a module

@@ -516,3 +516,23 @@ def f(rows):
     assert len(set(ids)) == len(ids), "two points share an id, so their arms merge"
     owners = {a.point_id for a in ff.control_arms}
     assert len(owners) == 2, f"four arms landed on {len(owners)} decisions"
+
+
+def test_a_file_nested_past_what_the_parser_allows_is_a_recorded_error(tmp_path, monkeypatch):
+    """`ast.parse` raises `MemoryError`, not `SyntaxError`, for some shapes of deep nesting
+    ("Parser stack overflowed", for 200,000 unary minuses on CPython 3.13), and that one left
+    the run as a crash where every other unparseable file leaves a recorded error. Which
+    shape raises it is the interpreter's business, so the exception is asserted by raising
+    it, and the real file only has to come back as facts."""
+    import ast
+
+    deep = tmp_path / "deep.py"
+    deep.write_text("x = " + "-" * 200_000 + "1\n", encoding="utf-8")
+    extract_file(deep, tmp_path)
+
+    def overflow(*a, **k):
+        raise MemoryError("Parser stack overflowed")
+
+    monkeypatch.setattr(ast, "parse", overflow)
+    facts = extract_file(deep, tmp_path)
+    assert facts.errors == ["parse failed: Parser stack overflowed"]

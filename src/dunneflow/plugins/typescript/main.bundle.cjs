@@ -8664,7 +8664,7 @@ ${lanes.join("\n")}
               return process.memoryUsage().heapUsed;
             },
             getFileSize(path) {
-              const stat = statSync(path);
+              const stat = statSync2(path);
               if (stat == null ? void 0 : stat.isFile()) {
                 return stat.size;
               }
@@ -8708,7 +8708,7 @@ ${lanes.join("\n")}
             }
           };
           return nodeSystem;
-          function statSync(path) {
+          function statSync2(path) {
             try {
               return _fs.statSync(path, statSyncOptions);
             } catch {
@@ -8767,7 +8767,7 @@ ${lanes.join("\n")}
               activeSession.post("Profiler.stop", (err, { profile }) => {
                 var _a;
                 if (!err) {
-                  if ((_a = statSync(profilePath)) == null ? void 0 : _a.isDirectory()) {
+                  if ((_a = statSync2(profilePath)) == null ? void 0 : _a.isDirectory()) {
                     profilePath = _path.join(profilePath, `${(/* @__PURE__ */ new Date()).toISOString().replace(/:/g, "-")}+P${process.pid}.cpuprofile`);
                   }
                   try {
@@ -8887,7 +8887,7 @@ ${lanes.join("\n")}
                 let stat;
                 if (typeof dirent === "string" || dirent.isSymbolicLink()) {
                   const name = combinePaths(path, entry);
-                  stat = statSync(name);
+                  stat = statSync2(name);
                   if (!stat) {
                     continue;
                   }
@@ -8911,7 +8911,7 @@ ${lanes.join("\n")}
             return matchFiles(path, extensions, excludes, includes, useCaseSensitiveFileNames2, process.cwd(), depth, getAccessibleFileSystemEntries, realpath);
           }
           function fileSystemEntryExists(path, entryKind) {
-            const stat = statSync(path);
+            const stat = statSync2(path);
             if (!stat) {
               return false;
             }
@@ -8953,7 +8953,7 @@ ${lanes.join("\n")}
           }
           function getModifiedTime3(path) {
             var _a;
-            return (_a = statSync(path)) == null ? void 0 : _a.mtime;
+            return (_a = statSync2(path)) == null ? void 0 : _a.mtime;
           }
           function setModifiedTime(path, time) {
             try {
@@ -213842,6 +213842,28 @@ function relPath(root, abs) {
   if (!rel || rel.startsWith("..")) rel = abs.split(import_node_path.sep).join("/");
   return rel;
 }
+function ordinaryFile(path) {
+  try {
+    return (0, import_node_fs.statSync)(path).isFile();
+  } catch {
+    return false;
+  }
+}
+function fileOfTheTree(root, path) {
+  try {
+    const real = (0, import_node_fs.realpathSync)(path);
+    const top = (0, import_node_fs.realpathSync)(root);
+    return (0, import_node_fs.statSync)(real).isFile() && (real === top || real.startsWith(top + import_node_path.sep));
+  } catch {
+    return false;
+  }
+}
+var READS_FILES = {
+  useCaseSensitiveFileNames: import_typescript5.default.sys.useCaseSensitiveFileNames,
+  readDirectory: import_typescript5.default.sys.readDirectory,
+  fileExists: (p) => ordinaryFile(p),
+  readFile: (p) => ordinaryFile(p) ? import_typescript5.default.sys.readFile(p) : void 0
+};
 function optionsFor(configPath) {
   const base = {
     noEmit: true,
@@ -213853,22 +213875,25 @@ function optionsFor(configPath) {
     target: import_typescript5.default.ScriptTarget.Latest
   };
   if (configPath === null) return base;
-  const read = import_typescript5.default.readConfigFile(configPath, import_typescript5.default.sys.readFile);
+  const read = import_typescript5.default.readConfigFile(configPath, READS_FILES.readFile);
   if (read.error !== void 0) return base;
   const parsed = import_typescript5.default.parseJsonConfigFileContent(
     read.config,
-    import_typescript5.default.sys,
+    READS_FILES,
     (0, import_node_path.dirname)(configPath),
     void 0,
     configPath
   );
   return { ...parsed.options, ...base };
 }
-function projectOf(root, abs) {
+function projectOf(root, abs, passed) {
   let dir = (0, import_node_path.dirname)(abs);
   for (; ; ) {
     const candidate = (0, import_node_path.join)(dir, "tsconfig.json");
-    if ((0, import_node_fs.existsSync)(candidate)) return candidate;
+    if ((0, import_node_fs.lstatSync)(candidate, { throwIfNoEntry: false }) !== void 0) {
+      if (fileOfTheTree(root, candidate)) return candidate;
+      passed.add(candidate);
+    }
     const up = (0, import_node_path.dirname)(dir);
     if (up === dir || dir.length <= root.length) return null;
     dir = up;
@@ -213911,10 +213936,11 @@ var Session = class {
     this.given.clear();
     this.builds = 0;
     const groups = /* @__PURE__ */ new Map();
+    const passed = /* @__PURE__ */ new Set();
     for (const f of files) {
       const abs = (0, import_node_path.resolve)(f);
       this.given.set(abs, f);
-      const config = projectOf(root, abs) ?? "";
+      const config = projectOf(root, abs, passed) ?? "";
       const bucket = groups.get(config);
       if (bucket === void 0) groups.set(config, [abs]);
       else bucket.push(abs);
@@ -213922,6 +213948,9 @@ var Session = class {
     const said = [];
     if (Object.keys(TS_LIBS).length === 0) {
       said.push("no TypeScript standard library is carried in this bundle \u2014 every value typed through Array, Promise or the DOM will be `any`");
+    }
+    for (const config of [...passed].sort()) {
+      said.push(`${(0, import_node_path.relative)(root, config).split(import_node_path.sep).join("/")} was not read: it is not a file of this tree (a link out of it, a pipe or a device), so the files under it take the next tsconfig.json above, or none`);
     }
     for (const config of [...groups.keys()].sort()) {
       const project = { config, roots: groups.get(config) ?? [] };
@@ -214336,7 +214365,7 @@ var SCHEMA_VERSION = 20;
 // src/main.ts
 var PROTOCOL = 1;
 var LANG = "typescript";
-var VERSION = "1.4.0";
+var VERSION = "1.4.1";
 var session = new Session();
 var rules = parseRules({});
 var harvester = new Harvester(session, rules);

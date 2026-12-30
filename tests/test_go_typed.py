@@ -292,3 +292,55 @@ def test_every_typed_rule_names_something_the_declarations_declare():
         if x.count(".") == 2 and tuple(x.split(".")[:2]) in types
     }
     assert len(typed) > 20 and typed <= methods, sorted(typed - methods)
+
+
+def _go_tree(root, files):
+    if GO is None or shutil.which("go") is None:
+        pytest.skip("needs the Go plugin and `go`")
+    paths = []
+    for name, source in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(source, encoding="utf-8")
+        paths.append(root / name)
+    GO.probe()
+    GO.open(root, paths)
+    try:
+        list(GO.extract(paths, root))
+        return list(GO.edges()), list(GO.edges_said)
+    finally:
+        GO.close()
+
+
+def test_an_import_path_cannot_name_a_directory_outside_its_module(tmp_path):
+    """`import "m/../outside_go"` was joined onto the module's root and the directory beside
+    the tree was read: the call resolved to `(m/../outside_go.T).Hidden`, a method that
+    exists only out there (2026-12-30). An import path names a directory under its module
+    or it names nothing, and then the call is exactly as unknown as it is."""
+    root = tmp_path / "tree"
+    root.mkdir()
+    (tmp_path / "outside_go").mkdir()
+    (tmp_path / "outside_go" / "o.go").write_text(
+        "package outside_go\n\ntype T struct{}\n\nfunc (T) Hidden() {}\n", encoding="utf-8")
+    (root / "go.mod").write_text("module m\n\ngo 1.25\n", encoding="utf-8")
+    edges, _ = _go_tree(root, {"a.go": (
+        'package main\n\nimport og "m/../outside_go"\n\n'
+        "func main() {\n\tvar t og.T\n\tt.Hidden()\n}\n")})
+    assert not any("outside_go.T" in (e.frontier or "") for e in edges), [
+        (e.reason, e.frontier) for e in edges]
+
+
+def test_a_go_mod_that_is_not_a_file_of_the_tree_is_not_opened(tmp_path):
+    """`os.Stat` is content to find a named pipe, and `os.ReadFile` then waits on it for
+    ever. The host passes over such a name and counts it; this program found it again by
+    itself."""
+    import os
+    import sys
+
+    if sys.platform == "win32":
+        pytest.skip("needs symbolic links and named pipes, which this account cannot make")
+    root = tmp_path / "tree"
+    root.mkdir()
+    os.mkfifo(root / "real.fifo")
+    os.symlink(root / "real.fifo", root / "go.mod")
+    _, said = _go_tree(root, {"a.go": "package main\n\nfunc main() {}\n"})
+    assert any("go.mod that is not a file of this tree" in n for n in said), said

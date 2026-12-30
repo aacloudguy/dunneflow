@@ -115,6 +115,34 @@ func goroot() string {
 	return strings.TrimSpace(string(out))
 }
 
+// inTree is whether a name leads to something of this tree, and to a file when `file` is
+// asked: an ordinary file or directory, or a link that ends at one inside the root.
+//
+// The host asks this of every file it hands over (`walk.not_a_tree_file`). This program
+// opens three kinds of name the host never offered it -- a `go.mod`, a directory an import
+// path names, and each `.go` in it -- and asked nothing of them. A `go.mod` that was a link
+// to a named pipe held the analysis for ever, since `os.Stat` is content to find one; and
+// `import "m/../outside"` was joined onto the module's root and read from wherever that led
+// (2026-12-30).
+func (s *session) inTree(path string, file bool) bool {
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return false
+	}
+	info, err := os.Stat(real)
+	if err != nil {
+		return false
+	}
+	if file && !info.Mode().IsRegular() || !file && !info.IsDir() {
+		return false
+	}
+	root, err := filepath.EvalSymlinks(s.root)
+	if err != nil {
+		return false
+	}
+	return real == root || strings.HasPrefix(real, root+string(filepath.Separator))
+}
+
 func readModulePath(gomod string) string {
 	raw, err := os.ReadFile(gomod)
 	if err != nil {
@@ -139,7 +167,11 @@ func (s *session) findModules() {
 				break
 			}
 			gm := filepath.Join(d, "go.mod")
-			if _, err := os.Stat(gm); err == nil {
+			if _, err := os.Lstat(gm); err == nil {
+				if !s.inTree(gm, true) {
+					s.note("a go.mod that is not a file of this tree was not read")
+					break
+				}
 				seen[d] = true
 				if mp := readModulePath(gm); mp != "" {
 					s.modules = append(s.modules, goModule{path: mp, root: d})
@@ -168,7 +200,13 @@ func (s *session) dirOf(path string) string {
 			return m.root
 		}
 		if strings.HasPrefix(path, m.path+"/") {
-			return filepath.Join(m.root, filepath.FromSlash(strings.TrimPrefix(path, m.path+"/")))
+			// `Join` cleans, so `m/../outside` arrives here as the module root's sibling.
+			// An import path names a directory under its module or it names nothing.
+			dir := filepath.Join(m.root, filepath.FromSlash(strings.TrimPrefix(path, m.path+"/")))
+			if !strings.HasPrefix(dir, m.root+string(filepath.Separator)) {
+				return ""
+			}
+			return dir
 		}
 	}
 	return ""
@@ -193,6 +231,9 @@ func ctxFor(goos, goarch string) build.Context {
 func (s *session) filesFor(dir, pkg string, ctx build.Context) []*parsedFile {
 	have := s.byDir[dir]
 	if have == nil {
+		if !s.inTree(dir, false) {
+			return nil
+		}
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			return nil
@@ -203,6 +244,9 @@ func (s *session) filesFor(dir, pkg string, ctx build.Context) []*parsedFile {
 				continue
 			}
 			abs := filepath.Join(dir, n)
+			if !s.inTree(abs, true) {
+				continue
+			}
 			src, err := readSource(abs)
 			if err != nil {
 				continue

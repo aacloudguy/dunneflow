@@ -200,9 +200,49 @@ inline const std::set<std::string>& dropped_with_value() {
                                             "-Xlinker", "-Xanalyzer", "-mllvm", "-load", "-serialize-diagnostics",
                                             "--serialize-diagnostics", "-dependency-file", "-working-directory",
                                             "-imultilib", "-iprefix", "-iwithprefix", "-iwithprefixbefore",
-                                            "-include-pch", "-L", "-l", "-u", "-z", "-T", "-e", "-G"};
+                                            "-include-pch", "-L", "-l", "-u", "-z", "-T", "-e", "-G",
+                                            // Each of these takes the *next* argument as its value, and
+                                            // passed on alone it took whichever argument survived instead
+                                            // (2026-12-30; see `database_args`).
+                                            "-gen-cdb-fragment-path", "-gcc-toolchain", "-MJ",
+                                            "-module-dependency-dir", "-dependency-dot", "-meabi",
+                                            "-mthread-model", "-iapinotes-modules", "-framework",
+                                            "-weak_framework", "-filelist", "-force_load", "-install_name",
+                                            "-arcmt-migrate-report-output"};
     return v;
 }
+
+// What `-x` may name: a language this reader reads. `-x ast` made a file of the tree load as
+// a serialised syntax tree, which is clang deserialising somebody else's binary.
+inline const std::set<std::string>& languages() {
+    static const std::set<std::string> v = {"c", "c++", "objective-c", "objective-c++", "c-header",
+                                            "c++-header", "objective-c-header", "objective-c++-header"};
+    return v;
+}
+
+// A debug level as every build writes one: `-g`, `-g2`, `-ggdb3`, `-gdwarf-4`, `-gline-tables-only`.
+inline bool ordinary_debug(const std::string& a) {
+    static const char* forms[] = {"-g", "-g0", "-g1", "-g2", "-g3", "-ggdb", "-ggdb0", "-ggdb1", "-ggdb2",
+                                  "-ggdb3", "-gdwarf", "-gdwarf-2", "-gdwarf-3", "-gdwarf-4", "-gdwarf-5",
+                                  "-gline-tables-only", "-gsplit-dwarf", "-gmodules", "-gcolumn-info",
+                                  "-gno-column-info", "-gfull", "-gused", "-gz", "-gcodeview", "-gembed-source"};
+    for (const char* f : forms)
+        if (a == f) return true;
+    return false;
+}
+
+// An optimisation level, and the two language words that happen to begin `-O`.
+inline bool level(const std::string& a) {
+    static const char* forms[] = {"-O", "-O0", "-O1", "-O2", "-O3", "-O4", "-Os", "-Oz", "-Og", "-Ofast",
+                                  "-ObjC", "-ObjC++"};
+    for (const char* f : forms)
+        if (a == f) return true;
+    return false;
+}
+
+// A switch is one word. A separator in it is a path, and `-f/../../x` is how one was passed
+// as some other flag's value.
+inline bool one_word(const std::string& a) { return a.find_first_of("/\\") == std::string::npos; }
 
 inline bool starts(const std::string& a, const char* p) { return a.rfind(p, 0) == 0; }
 
@@ -220,13 +260,14 @@ inline bool switch_ok(const std::string& a) {
                                   "-fsanitize", "-fno-sanitize", "-fembed", "-fdepfile", "-fdiagnostics-",
                                   "-foptimization-record", "-fsave-optimization-record", "-fdebug", "-ffile",
                                   "-fmacro-prefix", "-fcoverage", "-fxray", "-fthinlto", "-flto", "-fuse-ld",
-                                  "-mllvm"};
+                                  "-mllvm", "-fdump", "-fproc-stat", "-fthin-link", "-fstack-usage", "-fsave",
+                                  "-foutput", "-fapi-notes", "-fapinotes", "-module", "-multi", "-main-file",
+                                  "-framework", "-filelist", "-force_load", "-final_output"};
     for (const char* n : never)
         if (starts(a, n)) return false;
-    auto eq = a.find('=');
-    if (eq == std::string::npos) return true;
-    // A value that is a path is a file somebody chose; a word or a number is a setting.
-    return a.find_first_of("/\\", eq) == std::string::npos;
+    // A value that is a path is a file somebody chose; a word or a number is a setting. Asked
+    // of the whole argument and not only of what follows an `=`: `-f/../../x` has no `=`.
+    return one_word(a);
 }
 
 inline bool inside(const fs::path& root, const fs::path& p) {
@@ -242,7 +283,16 @@ inline bool inside(const fs::path& root, const fs::path& p) {
 inline std::vector<std::string> database_args(CXCompileCommand cmd, const fs::path& root,
                                               std::map<std::string, int>& dropped) {
     auto& c = clang::api();
-    std::vector<std::string> out;
+    // **Two lists, and the switches go last** (2026-12-30). A flag clang gives a separate value
+    // takes the next argument, whatever it is. `-gen-cdb-fragment-path` was passed, as a debug
+    // flag by its first two letters, while its real value -- a bare word -- was dropped; so it
+    // took the next argument that survived, `-f/../../<anywhere>`, as the directory to write a
+    // file in, and wrote one there with the define beside it for its contents. The flags known
+    // to do that are dropped with their values now, and `-g` is never passed at all. For the
+    // ones nobody has listed: every argument that carries a path or a value is put first, as
+    // itself or as its pair, and every bare switch after them, each one word with no separator
+    // in it. The most a switch can then be handed is another switch.
+    std::vector<std::string> out, switches;
     unsigned n = c.clang_CompileCommand_getNumArgs(cmd);
     std::string dir = clang::str(c.clang_CompileCommand_getDirectory(cmd));
     auto absolute = [&](const std::string& v) {
@@ -263,8 +313,18 @@ inline std::vector<std::string> database_args(CXCompileCommand cmd, const fs::pa
             continue;
         }
         if (dbargs::dropped_with_value().count(a)) {
-            if (a != "-o" && a != "-MF" && a != "-MT" && a != "-MQ") dropped[a]++;
+            // The first four are every build's; the next three are every Apple link line's.
+            if (a != "-o" && a != "-MF" && a != "-MT" && a != "-MQ" && a != "-framework" &&
+                a != "-weak_framework" && a != "-install_name")
+                dropped[a]++;
             i++;
+            continue;
+        }
+        // Debug information is nothing a parse reads, and `-g` is the two letters
+        // `-gen-cdb-fragment-path` and `-gcc-toolchain` begin with. Never passed; said only
+        // when it is not a debug level.
+        if (dbargs::starts(a, "-g")) {
+            if (!dbargs::ordinary_debug(a)) dropped[dbargs::name_of(a)]++;
             continue;
         }
         // A flag with its value: joined (`-Ifoo`, `-std=c++20`) or the next argument.
@@ -297,6 +357,25 @@ inline std::vector<std::string> database_args(CXCompileCommand cmd, const fs::pa
                     dropped[flag + " outside the tree"]++;
                     continue;
                 }
+                // And it is a file: asked of what the name leads to, because a link inside
+                // the tree can lead out of it and a pipe is read for ever.
+                std::error_code ec;
+                fs::path real = fs::canonical(fs::path(value), ec);
+                if (ec || !fs::is_regular_file(real, ec) || !dbargs::inside(fs::canonical(root, ec), real)) {
+                    dropped[flag + " of something that is not a file of the tree"]++;
+                    continue;
+                }
+                // **clang reads `x.h.pch` in place of `x.h` when one is beside it**, and says
+                // nothing. `-include-pch` is on the list above; this was the way round it: a
+                // tree shipped `pre.h.pch` and the parse took its declarations out of a binary
+                // (2026-12-30). A precompiled header is not source and is never read.
+                if (fs::exists(fs::path(value + ".pch"), ec) || fs::exists(fs::path(value + ".gch"), ec)) {
+                    dropped[flag + " beside a precompiled header"]++;
+                    continue;
+                }
+            } else if (flag == "-x" && !dbargs::languages().count(value)) {
+                dropped["-x of something that is not source"]++;
+                continue;
             }
             if (joined) {
                 out.push_back(flag + value);
@@ -309,10 +388,11 @@ inline std::vector<std::string> database_args(CXCompileCommand cmd, const fs::pa
         bool ok = dbargs::starts(a, "-std=") || dbargs::starts(a, "--std=") || dbargs::starts(a, "--target=") ||
                   dbargs::starts(a, "-stdlib=") || dbargs::starts(a, "-W") || a == "-w" || a == "-pedantic" ||
                   a == "-pedantic-errors" || a == "-ansi" || a == "-pthread" || a == "-nostdinc" ||
-                  a == "-nostdinc++" || a == "-nostdlibinc" || a == "-nobuiltininc" || a == "-undef" || a == "-g" ||
-                  dbargs::starts(a, "-O") || dbargs::starts(a, "-g") ||
+                  a == "-nostdinc++" || a == "-nostdlibinc" || a == "-nobuiltininc" || a == "-undef" ||
+                  dbargs::level(a) ||
                   ((dbargs::starts(a, "-f") || dbargs::starts(a, "-m")) && dbargs::switch_ok(a));
         if (dbargs::starts(a, "-W") && a.find(',') != std::string::npos) ok = false;  // `-Wl,`, `-Wa,`, `-Wp,`
+        if (!dbargs::one_word(a)) ok = false;
         if (dbargs::starts(a, "-MD") || dbargs::starts(a, "-MMD") || dbargs::starts(a, "-MP") ||
             dbargs::starts(a, "-MF") || dbargs::starts(a, "-MT") || dbargs::starts(a, "-MQ") || a == "-M" ||
             a == "-MM" || a == "-MG")
@@ -321,8 +401,9 @@ inline std::vector<std::string> database_args(CXCompileCommand cmd, const fs::pa
             dropped[dbargs::name_of(a)]++;
             continue;
         }
-        out.push_back(a);
+        switches.push_back(a);
     }
+    out.insert(out.end(), switches.begin(), switches.end());
     return out;
 }
 
@@ -404,7 +485,24 @@ inline Session decide(const std::string& root_in, const std::vector<std::string>
     s.inputs.push_back(s.root + "/compile_commands.json");
     auto& c = clang::api();
     CXCompilationDatabase_Error err = CXCompilationDatabase_NoError;
-    CXCompilationDatabase db = c.clang_CompilationDatabase_fromDirectory(s.root.c_str(), &err);
+    CXCompilationDatabase db = nullptr;
+    // **The database is a file of the tree or it is not opened.** The host passes over a link
+    // that leads out of the tree and anything that is not a file (`walk.not_a_tree_file`), and
+    // this name was never offered to it: `compile_commands.json`, a link to a named pipe, was
+    // opened by libclang and the analysis waited on it for ever (2026-12-30).
+    {
+        std::error_code ec;
+        fs::path named = root / "compile_commands.json";
+        if (fs::exists(fs::symlink_status(named, ec))) {
+            fs::path real = fs::canonical(named, ec);
+            if (!ec && fs::is_regular_file(real, ec) && dbargs::inside(fs::canonical(root, ec), real)) {
+                db = c.clang_CompilationDatabase_fromDirectory(s.root.c_str(), &err);
+            } else {
+                s.notes.push_back("compile_commands.json was not read: it is not a file of this tree (a "
+                                  "link out of it, a pipe or a device), so every file's arguments are inferred");
+            }
+        }
+    }
     if (db && err == CXCompilationDatabase_NoError) {
         std::map<std::string, int> db_dropped;
         for (const auto& f : files) {

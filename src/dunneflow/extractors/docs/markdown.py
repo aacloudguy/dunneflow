@@ -22,6 +22,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -131,6 +132,22 @@ def _is_term_shaped(term: str) -> bool:
     return not term.endswith(".")
 
 
+class _NoAliases(yaml.SafeLoader):
+    """`yaml.safe_load`, for a document that may not refer back to itself.
+
+    Loading nine lists that each hold the last one nine times is cheap, because they are
+    one object nine times over. *Writing a value out* is not: `str` of the outermost is nine
+    to the ninth copies, and 450 bytes of frontmatter became gigabytes in the line below
+    that turns every value into text (2026-12-30). Frontmatter is a title, a date and some
+    tags; one that uses an alias is refused as unreadable, which the caller already treats
+    as a document with no frontmatter and reads on."""
+
+    def compose_node(self, parent: Any, index: Any) -> Any:
+        if self.check_event(yaml.AliasEvent):
+            raise yaml.YAMLError("an alias in frontmatter is not read")
+        return super().compose_node(parent, index)
+
+
 def _split_frontmatter(text: str) -> tuple[dict[str, str], int, list[str]]:
     """YAML frontmatter, the line it ends on, and the body lines.
 
@@ -146,7 +163,7 @@ def _split_frontmatter(text: str) -> tuple[dict[str, str], int, list[str]]:
             raw = "\n".join(lines[1:i])
             meta: dict[str, str] = {}
             try:
-                loaded = yaml.safe_load(raw)
+                loaded = yaml.load(raw, Loader=_NoAliases)  # noqa: S506 -- a SafeLoader
             except Exception:
                 loaded = None
             if isinstance(loaded, dict):

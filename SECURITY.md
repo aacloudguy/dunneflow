@@ -21,13 +21,17 @@ not, and how to report a problem. `ARCHITECTURE.md` says how each surface works;
   it reads; no annotation processor, build script or plugin runs (`-proc:none`, cgo off,
   `--offline --locked`). A compilation database may give clang include paths, defines, the
   language, the target and warnings, and nothing else; what it held beyond that is left out
-  and named in the run's notes.
+  and named in the run's notes. A flag that takes the next argument as its value is left
+  out with it, no debug flag is passed, a forced include is an ordinary file of the tree
+  with no precompiled header beside it, and `-x` names a source language.
 - **Nothing is fetched.** No reader, probe or build opens a network connection. Every
   toolchain is started in the reader's own directory with `GOTOOLCHAIN=local` and its
   manifest's environment, so a tree cannot ask for a toolchain to be downloaded.
 - **Only files of the tree are read.** A symbolic link is followed only to a regular
   file inside the tree. A pipe, a socket or a device is never opened. Each one passed over
-  is counted in the summary.
+  is counted in the summary. The build files a reader finds for itself
+  (`compile_commands.json`, `go.mod`, `tsconfig.json` and what it extends) are held to the
+  same rule, and a Go import path names a directory under its own module.
 - **The dashboard answers this machine's reader only.** It binds loopback, refuses a
   request whose `Host` is not its own address and port, and refuses a `POST` that did not
   come from its own page. A read that another site's page caused is refused too, so it
@@ -49,9 +53,12 @@ not, and how to report a problem. `ARCHITECTURE.md` says how each surface works;
 
 ## What is not defended
 
-- **Files a toolchain opens by name.** A header an `#include` reaches, or a `tsconfig.json`
-  a project extends, is read by that language's own compiler, which follows links as it
+- **Files a toolchain opens by name.** A header an `#include` reaches, or a module an
+  `import` resolves to, is read by that language's own compiler, which follows links as it
   always does. What is stored from outside the tree is a name, not the file.
+- **A reader that stops answering.** The host waits for a reader for as long as it takes,
+  because one file of a large program can honestly take minutes. A file that makes a
+  compiler loop holds the analysis until it is stopped.
 - **`dunneflow query --sql`.** It is the reader's own escape hatch on their own maps. The
   stores are read-only, and a statement may still `ATTACH` another database, creating the
   file if it is not there, or copy the map somewhere with `VACUUM INTO`.

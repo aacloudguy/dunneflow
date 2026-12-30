@@ -660,6 +660,77 @@ def test_a_compilation_database_may_say_where_and_what_and_nothing_else(tmp_path
 
 
 @needs_clang
+def test_a_compilation_database_cannot_write_a_file_or_load_a_binary(tmp_path):
+    """Three things a database did on 2026-12-30, each tried against the reader as it was.
+
+    `-gen-cdb-fragment-path` was passed, as a debug flag by its first two letters, and its
+    value was dropped as a bare word; so it took the next argument that survived as the
+    directory to write in, and `-f/../../<anywhere>` survived. `-include pre.h` read
+    `pre.h.pch` in place of `pre.h`, because clang does when one is beside it. And `-x ast`
+    made a file of the tree load as a serialised syntax tree.
+
+    Asserted on what is on disk and on what the reader says it left out, in both orders the
+    write needed (the directory is made by one entry and used by the next)."""
+    import json
+
+    root = tmp_path / "t"
+    root.mkdir()
+    landing = tmp_path / "landing"
+    landing.mkdir()
+    plugin_dir = ROOT / "src" / "dunneflow" / "plugins" / "cpp"
+    before = sorted(p.name for p in plugin_dir.iterdir())
+    climb = "/.." * 40 + str(landing)
+    (root / "pre.h.pch").write_bytes(b"CPCH\x01\x02 not really one")
+    entries = [
+        ["cc", "-gen-cdb-fragment-path", "-f", "-c", "a.c"],
+        ["cc", "-DMARK=text", "-gen-cdb-fragment-path", f"-f{climb}", "-c", "b.c"],
+        ["cc", f"-gen-cdb-fragment-path={landing}", f"-gcc-toolchain={landing}", "-g2", "-c",
+         "c.c"],
+        ["cc", "-include", "pre.h", "-x", "ast", "-fdump-record-layouts", f"-O{climb}",
+         f"-W{climb}", "-c", "d.c"],
+    ]
+    (root / "compile_commands.json").write_text(json.dumps([
+        {"directory": str(root), "file": str(root / f"{name}.c"), "arguments": args}
+        for name, args in zip("abcd", entries, strict=True)]), encoding="utf-8")
+    files = {f"{name}.c": f"int {name}(void) {{ return 1; }}\n" for name in "abcd"}
+    files["pre.h"] = "/* declares nothing */\n"
+    for _ in range(2):
+        facts, _, said = _tree(root, files)
+    assert list(landing.iterdir()) == [], "a database wrote outside the tree"
+    assert sorted(p.name for p in plugin_dir.iterdir()) == before, (
+        "a database wrote into the reader's own directory")
+    assert {r.name for r in facts["d.c"].routines} >= {"d"}, "d.c was not read as C"
+    note = next((n for n in said if "were not passed to clang" in n), "")
+    for word in ("-gen-cdb-fragment-path", "-gcc-toolchain=", "-include beside a precompiled",
+                 "-x of something that is not source", "-fdump-record-layouts"):
+        assert word in note or word in " ".join(said), (word, said)
+    assert "-g2" not in note, "an ordinary debug level is not worth a note"
+
+
+@needs_clang
+def test_a_database_that_is_not_a_file_of_the_tree_is_not_opened(tmp_path):
+    """`compile_commands.json`, a link to a named pipe, was opened by libclang and the
+    analysis waited on it for ever. A link out of the tree is the same refusal the host
+    makes for every other name."""
+    if sys.platform == "win32":
+        pytest.skip("needs symbolic links and named pipes, which this account cannot make")
+    import os
+
+    for kind in ("pipe", "outside"):
+        root = tmp_path / kind / "t"
+        root.mkdir(parents=True)
+        if kind == "pipe":
+            os.mkfifo(root / "real.fifo")
+            os.symlink(root / "real.fifo", root / "compile_commands.json")
+        else:
+            (tmp_path / kind / "cc.json").write_text("[]", encoding="utf-8")
+            os.symlink(tmp_path / kind / "cc.json", root / "compile_commands.json")
+        facts, _, said = _tree(root, {"a.c": "int a(void) { return 1; }\n"})
+        assert {r.name for r in facts["a.c"].routines} >= {"a"}
+        assert any("compile_commands.json was not read" in n for n in said), (kind, said)
+
+
+@needs_clang
 def test_unreal_s_preset_compiles_cpp_as_its_build_tool_does(tmp_path):
     """UnrealBuildTool's Apple toolchain compiles every `.cpp` as Objective-C++, and Mac
     sources are written for it; read as C++, a routine after an `@` was lost. Off Apple the

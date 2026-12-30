@@ -212,6 +212,24 @@ def test_broken_frontmatter_does_not_stop_the_read(tmp_path: Path) -> None:
     assert facts.errors == []
 
 
+def test_frontmatter_that_refers_back_to_itself_is_not_expanded(tmp_path: Path) -> None:
+    """Nine lists, each holding the last one nine times, are 450 bytes to write and nine to
+    the ninth copies to turn into text, which is what every frontmatter value is turned
+    into. Measured before the fix at depth 7: a string of 24 million characters from 300
+    bytes. An alias is refused, the document has no frontmatter, and the body is read."""
+    import time
+
+    bomb = "a0: &a0 [x, x, x, x, x, x, x, x, x]\n" + "".join(
+        f"a{i}: &a{i} [{', '.join([f'*a{i - 1}'] * 9)}]\n" for i in range(1, 10))
+    began = time.monotonic()
+    facts = _extract(tmp_path, "bomb.md", f"---\n{bomb}---\n\n# Title\n\nBody.\n")
+    assert time.monotonic() - began < 5
+    assert facts.title == "Title"
+    assert facts.frontmatter == {}
+    plain = _extract(tmp_path, "tags.md", "---\ntags: [a, b]\nkind: note\n---\n\n# T\n")
+    assert plain.frontmatter == {"tags": "['a', 'b']", "kind": "note"}
+
+
 # -- the store --------------------------------------------------------------- #
 
 

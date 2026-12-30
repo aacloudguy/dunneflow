@@ -6,9 +6,39 @@ repository; what is still owed is [`BACKLOG.md`](BACKLOG.md).
 
 ## Unreleased
 
-A security review of the whole tool, 2026-12-30. No map has to be analysed again.
+A security review of the whole tool, 2026-12-30.
+
+### Before you upgrade
+
+- **Every map has to be analysed again.** Four readers and the document reader changed,
+  and their code is part of a map's stamp: the C and C++, Go, TypeScript and Python readers
+  stamp the maps of programs in those languages, and the document reader stamps every map
+  that holds documents. A map that is not re-read is refused, with the command that
+  rebuilds it, and nothing else is lost. Time it by the original analysis: about three
+  hours for Unreal's `Engine/Source/Runtime`.
 
 ### Fixed
+
+- **A `compile_commands.json` could make the C and C++ reader write a file anywhere the
+  reader's account could.** `-gen-cdb-fragment-path` was passed to clang as a debug flag,
+  by its first two letters, and took the next argument that was passed as a directory to
+  write in. Flags that take the next argument as a value are now dropped with it, no `-g`
+  flag is passed at all, and every bare switch is passed after every argument that carries
+  a value, so the most one can be handed is another switch (reader 2.1.2).
+- **The same file could make clang load a binary in place of source.** `-include pre.h`
+  read `pre.h.pch` when the tree shipped one beside it, and `-x ast` loaded a file as a
+  serialised syntax tree. Neither is passed.
+- **An analysis could be held for ever by a build file that was a link to a pipe.**
+  `compile_commands.json`, `go.mod`, `tsconfig.json` and a file a `tsconfig.json` extends
+  are names a reader finds for itself, and none was asked whether it was a file. Each
+  reader now reads one only when it is an ordinary file inside the tree, and says so when
+  it is not (TypeScript reader 1.4.1).
+- **A Go import path could read a directory outside the tree.** `import "m/../outside"`
+  was joined onto the module's root. An import path names a directory under its module.
+- **450 bytes of YAML frontmatter could take gigabytes of memory.** A document whose
+  frontmatter uses an alias is read as a document with no frontmatter.
+- **A Python file nested past what the parser allows could end the run.** It is a
+  recorded parse error, like every other file that does not parse.
 
 - **An agent's `query` could put a false table in front of a real one.** Three statements
   left a temporary view over `files`, and every later answer from `mcp` came from it until

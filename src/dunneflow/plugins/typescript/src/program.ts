@@ -30,7 +30,7 @@
 
 import ts from "typescript";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { existsSync, readFileSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { makeSourceFile } from "./extract.js";
 import { LIB_DIR, TS_LIBS } from "./libs.js";
 
@@ -67,6 +67,42 @@ export function relPath(root: string, abs: string): string {
  * no manifest claims. Everything else is the project's own — `paths`, `baseUrl`,
  * `moduleResolution` and `jsx` are precisely what decides whether an import resolves.
  */
+/**
+ * Whether a name is an ordinary file: one that can be read to its end.
+ *
+ * `existsSync` is content to find a named pipe, and reading one waits for a writer that
+ * never comes. The host passes over such names (`walk.not_a_tree_file`), but a
+ * `tsconfig.json` and whatever it `extends` are names this reader finds for itself, and it
+ * asked nothing of them: a `tsconfig.json` that was a link to a pipe held the analysis for
+ * ever (2026-12-30).
+ */
+function ordinaryFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** An ordinary file, and one that is still inside the analysed root once its links are followed. */
+function fileOfTheTree(root: string, path: string): boolean {
+  try {
+    const real = realpathSync(path);
+    const top = realpathSync(root);
+    return statSync(real).isFile() && (real === top || real.startsWith(top + sep));
+  } catch {
+    return false;
+  }
+}
+
+/** `ts.sys`, except that it reads nothing but ordinary files. */
+const READS_FILES: ts.ParseConfigHost = {
+  useCaseSensitiveFileNames: ts.sys.useCaseSensitiveFileNames,
+  readDirectory: ts.sys.readDirectory,
+  fileExists: (p) => ordinaryFile(p),
+  readFile: (p) => (ordinaryFile(p) ? ts.sys.readFile(p) : undefined),
+};
+
 function optionsFor(configPath: string | null): ts.CompilerOptions {
   const base: ts.CompilerOptions = {
     noEmit: true,
@@ -78,11 +114,11 @@ function optionsFor(configPath: string | null): ts.CompilerOptions {
     target: ts.ScriptTarget.Latest,
   };
   if (configPath === null) return base;
-  const read = ts.readConfigFile(configPath, ts.sys.readFile);
+  const read = ts.readConfigFile(configPath, READS_FILES.readFile);
   if (read.error !== undefined) return base;
   const parsed = ts.parseJsonConfigFileContent(
     read.config,
-    ts.sys,
+    READS_FILES,
     dirname(configPath),
     undefined,
     configPath,
@@ -91,11 +127,15 @@ function optionsFor(configPath: string | null): ts.CompilerOptions {
 }
 
 /** The nearest `tsconfig.json` at or above this file, stopping at the analysed root. */
-function projectOf(root: string, abs: string): string | null {
+function projectOf(root: string, abs: string, passed: Set<string>): string | null {
   let dir = dirname(abs);
   for (;;) {
     const candidate = join(dir, "tsconfig.json");
-    if (existsSync(candidate)) return candidate;
+    // `lstat`, so a link that leads nowhere is still a name that was there and passed over.
+    if (lstatSync(candidate, { throwIfNoEntry: false }) !== undefined) {
+      if (fileOfTheTree(root, candidate)) return candidate;
+      passed.add(candidate);
+    }
     const up = dirname(dir);
     if (up === dir || dir.length <= root.length) return null;
     dir = up;
@@ -173,10 +213,11 @@ export class Session {
     this.builds = 0;
 
     const groups = new Map<string, string[]>();
+    const passed = new Set<string>();
     for (const f of files) {
       const abs = resolve(f);
       this.given.set(abs, f);
-      const config = projectOf(root, abs) ?? "";
+      const config = projectOf(root, abs, passed) ?? "";
       const bucket = groups.get(config);
       if (bucket === undefined) groups.set(config, [abs]);
       else bucket.push(abs);
@@ -192,6 +233,11 @@ export class Session {
       // read, something built this reader in a way nobody meant to.
       said.push("no TypeScript standard library is carried in this bundle — every value "
                 + "typed through Array, Promise or the DOM will be `any`");
+    }
+    for (const config of [...passed].sort()) {
+      said.push(`${relative(root, config).split(sep).join("/")} was not read: it is not a file of `
+                + "this tree (a link out of it, a pipe or a device), so the files under it take "
+                + "the next tsconfig.json above, or none");
     }
     for (const config of [...groups.keys()].sort()) {
       const project: Project = { config, roots: groups.get(config) ?? [] };

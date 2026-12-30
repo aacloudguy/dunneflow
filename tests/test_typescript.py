@@ -1704,3 +1704,37 @@ def test_a_warm_run_owes_every_edge_and_gives_the_same_ones(mono, tmp_path):
     _f, warm, _o, said, _t = _session(root, paths, None)
     assert _edge_rows(warm) == _edge_rows(supplied)
     assert len([s for s in said if "building" in s]) == MONO_PROJECTS
+
+
+def test_a_tsconfig_that_is_not_a_file_of_the_tree_is_not_opened(tmp_path):
+    """`existsSync` is content to find a named pipe, and reading one waits for a writer that
+    never comes: a `tsconfig.json` that was a link to a pipe held the analysis for ever
+    (2026-12-30). So did one whose `extends` named a pipe. The host passes over such names;
+    these are two the reader finds for itself. Each is said, and the file is still read."""
+    import sys
+
+    if sys.platform == "win32":
+        pytest.skip("needs symbolic links and named pipes, which this account cannot make")
+    if PLUGIN is None or shutil.which("node") is None:
+        pytest.skip("needs the TypeScript plugin and node")
+    root = tmp_path / "tree"
+    (root / "linked").mkdir(parents=True)
+    (root / "extended").mkdir()
+    os.mkfifo(root / "real.fifo")
+    os.symlink(root / "real.fifo", root / "linked" / "tsconfig.json")
+    (root / "extended" / "tsconfig.json").write_text(
+        json.dumps({"extends": "../real.fifo"}), encoding="utf-8")
+    paths = []
+    for rel in ("linked/a.ts", "extended/b.ts"):
+        (root / rel).write_text("export function f(): number { return 1; }\n", encoding="utf-8")
+        paths.append(root / rel)
+    PLUGIN.probe()
+    PLUGIN.open(root, paths)
+    try:
+        out = {ff.path: ff for ff in PLUGIN.extract(paths, root)}
+        said = list(PLUGIN.opened_notes)
+    finally:
+        PLUGIN.close()
+    assert set(out) == {"linked/a.ts", "extended/b.ts"}
+    assert all(any(r.name == "f" for r in ff.routines) for ff in out.values())
+    assert any("linked/tsconfig.json was not read" in n for n in said), said

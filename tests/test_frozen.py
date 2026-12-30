@@ -1026,7 +1026,76 @@ def test_the_server_still_runs_when_there_is_no_window_server(monkeypatch):
     the *working* path, not a plausible-looking substitute).
     """
     monkeypatch.setattr(macapp, "_appkit", lambda: None)
-    assert macapp.run_as_application(lambda: None, lambda: None) is False
+    assert macapp.run_as_application(lambda: None, lambda: None, lambda: None) is False
+
+
+def test_a_reopen_opens_one_tab_and_a_failed_one_does_not_end_the_watch(capsys):
+    """Several double-clicks inside one look are one reader wanting one tab, and a browser
+    that would not start must not leave the next double-click with nobody listening."""
+    counts = iter([0, 0, 1, 1, 4, 5])
+    calls: list[int] = []
+
+    def again() -> None:
+        calls.append(len(calls))
+        if len(calls) == 2:
+            raise OSError("no browser")
+
+    class Done(Exception):
+        pass
+
+    looks: list[float] = []
+
+    def pause(seconds: float) -> None:
+        looks.append(seconds)
+        if len(looks) == 6:
+            raise Done
+
+    with pytest.raises(Done):
+        macapp._answer_reopens(lambda: next(counts), again, pause)
+    assert calls == [0, 1, 2]
+    assert "no browser" in capsys.readouterr().err
+
+
+def test_opening_the_running_mac_application_again_lets_the_reader_back_in(
+        tmp_path, monkeypatch):
+    """**macOS starts no second process for a double-click on a running application**, so
+    `already_serving` never runs there. With the page locked to its tab, a reader who closed
+    the tab had no way back but to quit. Found on a test build, 2026-12-30.
+
+    What is asked here is the whole way in: the callback the Dock application is given opens
+    a page whose ticket the running server accepts."""
+    import json
+    import socket
+    import threading
+    import urllib.request
+
+    from dunneflow.web import serve
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+
+    opened: list[tuple[str, str]] = []
+    answers: list[dict[str, str]] = []
+
+    def as_application(serve_forever, stop, again):
+        threading.Thread(target=serve_forever, daemon=True).start()
+        again()
+        url, ticket = opened[-1]
+        ask = urllib.request.Request(
+            url + "api/unlock", method="POST", data=b"",
+            headers={"X-DunneFlow": "1", "X-DunneFlow-Ticket": ticket})
+        with urllib.request.urlopen(ask, timeout=5) as r:
+            answers.append(json.loads(r.read()))
+        stop()
+        return True
+
+    monkeypatch.setattr(serve, "owner_key", lambda: b"k" * 64)
+    monkeypatch.setattr(serve, "open_page", lambda url, ticket: not opened.append((url, ticket)))
+    monkeypatch.setattr(serve.macapp, "available", lambda: True)
+    monkeypatch.setattr(serve.macapp, "run_as_application", as_application)
+    serve.serve(tmp_path, port=port, open_browser=False, emit=lambda _: None)
+    assert len(opened) == 1 and answers[0]["token"]
 
 
 def test_universal_is_the_default_and_host_must_be_asked_for():

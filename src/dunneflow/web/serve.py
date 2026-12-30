@@ -4321,14 +4321,16 @@ def _run(live: _Live, port: int, open_browser: bool, emit: Any) -> None:
     # Naming only the Dock would be false to whoever is reading this line, since the only
     # people who ever see it are at a terminal.
     emit(f"serving {url}  ({'quit from the Dock, or ctrl-c' if dock else 'ctrl-c'} to stop)")
+
+    def show() -> None:
+        # The page is locked, and the way in is a ticket only this account can read
+        # (`access.open_page`). Said to the terminal only when no browser would start.
+        ticket = access.ticket()
+        if not open_page(url, ticket):
+            emit(f"no browser could be started; open {unlock_url(url, ticket)} "
+                 f"within a minute")
+
     if open_browser:
-        def show() -> None:
-            # The page is locked, and the way in is a ticket only this account can read
-            # (`access.open_page`). Said to the terminal only when no browser would start.
-            ticket = access.ticket()
-            if not open_page(url, ticket):
-                emit(f"no browser could be started; open {unlock_url(url, ticket)} "
-                     f"within a minute")
         threading.Timer(0.4, show).start()
     else:
         # `--no-open` is somebody who will open it themselves, at their own terminal, so
@@ -4346,10 +4348,13 @@ def _run(live: _Live, port: int, open_browser: bool, emit: Any) -> None:
     # `already_serving` stops that becoming three servers; this is the other half, and it is
     # the half that answers the question the reader actually asked.
     #
+    # `show` goes with it, because a second double-click never reaches `already_serving` on
+    # macOS: the running application is told instead, and opens a tab with a new ticket.
+    #
     # `run_as_application` returns `False` where there is no window server to connect to,
     # and then this falls through to the loop it always ran. A Dock icon is a nicety; a
     # server that would not start without one would be the tail wagging the dog.
-    if dock and macapp.run_as_application(httpd.serve_forever, shut):
+    if dock and macapp.run_as_application(httpd.serve_forever, shut, show):
         return
     try:
         httpd.serve_forever()

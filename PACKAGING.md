@@ -105,6 +105,15 @@ quit. `tests/test_frozen.py` asserts the module contains no `CFUNCTYPE`, so the 
 cannot quietly stop being true. Measured on the Developer ID build with `flags=0x10000(runtime)`
 and the dictionary empty: registers, serves, quits, nothing denied in the AMFI log.
 
+**A double-click on the running application is an Apple Event, not a second process**, so
+`already_serving` never answers one on macOS. The event goes into an `NSMutableArray`, whose
+`addObject:` is the handler, and a thread opens a tab when the array grows; no delegate and no
+closure, so the entitlements stay empty. It is registered by an `NSInvocation` queued for the
+main thread, because AppKit puts its own handler in as `run` starts and takes out whatever was
+there. No test can press this. **Press it on every signed build**: open the application, close
+the tab, open the application again, and a tab that is not locked must appear. Then once more
+as Intel: `open -n --arch x86_64 DunneFlow.app`.
+
 **Nothing signs with `codesign --deep`.** Apple deprecates it and it applies the *outer* bundle's
 entitlements to everything nested, which is the opposite of what an empty entitlements file is
 for. Every Mach-O file is found — never listed, so a dependency's dylib cannot arrive ad-hoc

@@ -81,6 +81,9 @@ A security review of the whole tool, 2026-12-30.
   directory.** Both are held to one path segment on every platform.
 - **A heading in a document could take over part of the page.** One called "Inspector"
   was given the inspector pane's own id. Heading ids now carry a prefix.
+- **On a Mac, opening DunneFlow while it was running did nothing.** macOS wakes the running
+  application rather than starting another, and it was not listening. It now opens a new
+  tab, which is also the way back in after closing the one it opened before.
 - **The start page did not say why a map would not open.** The reason was overwritten as
   soon as the list of programs reloaded, about ten milliseconds later, so clicking a map
   this version refuses looked like a button that did nothing. It now stays above the list

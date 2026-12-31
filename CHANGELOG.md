@@ -14,8 +14,8 @@ ways the application looked broken when it was not saying why.
 - **Almost every map has to be analysed again.** Four readers and the document reader
   changed, and their code is part of a map's stamp: the C and C++, Go, TypeScript and Python
   readers stamp the maps of programs in those languages, and the document reader stamps every
-  map that holds documents. Only a 0.3.1 map of nothing but Java or Rust, with no documents,
-  still opens. A map that is not re-read is refused, with the command that rebuilds it, and
+  map that holds documents. Only a 0.3.1 map of nothing but Java, Kotlin or Rust, with no
+  documents, still opens. A map that is not re-read is refused, with the command that rebuilds it, and
   nothing else is lost. Time it by the original analysis: about three
   hours for Unreal's `Engine/Source/Runtime`.
 - **A bookmarked dashboard address no longer opens.** The dashboard is locked to the tab

@@ -286,12 +286,12 @@ the dashboard's are in [`DESIGN-RULES.md`](DESIGN-RULES.md). What each module ow
 
 ## Status
 
-**0.3.0**, on the second line of DunneFlow, which began at 0.2.0: the same tool as 0.1.0,
-rebuilt so that reading is modular. 0.3.0 adds readers for Go, Rust and Java, moves C and
-C++ onto libclang, tells a Unix-domain socket from the network (`LOCAL_IPC`), and is the
-first release whose handling of somebody else's tree, of the browser and of an agent was
-reviewed as such ([`SECURITY.md`](SECURITY.md)). What changed is in
-[`CHANGELOG.md`](CHANGELOG.md), and **a map made by 0.2.0 has to be analysed again**. It is
+**0.4.0**, on the second line of DunneFlow, which began at 0.2.0: the same tool as 0.1.0,
+rebuilt so that reading is modular. 0.3.0 added readers for Go, Rust and Java, moved C and
+C++ onto libclang, and told a Unix-domain socket from the network (`LOCAL_IPC`). 0.4.0 is a
+security review of the whole tool ([`SECURITY.md`](SECURITY.md)), and locks the dashboard to
+the browser tab DunneFlow opened. What changed is in [`CHANGELOG.md`](CHANGELOG.md), and
+**almost every map made by an earlier version has to be analysed again**. It is
 verified at scale: its own source, a 628-file Python application read identically by both
 lines, a TypeScript monorepo, two Go and two Java servers, a Tauri application, and Unreal
 Engine.

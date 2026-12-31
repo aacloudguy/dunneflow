@@ -4,18 +4,22 @@ What changed between releases, for somebody deciding whether to upgrade and what
 cost them. The session-by-session record of how each thing was found is kept outside this
 repository; what is still owed is [`BACKLOG.md`](BACKLOG.md).
 
-## Unreleased
+## 0.4.0
 
-A security review of the whole tool, 2026-12-30.
+A security review of the whole tool, a dashboard only its own browser tab can read, and two
+ways the application looked broken when it was not saying why.
 
 ### Before you upgrade
 
-- **Every map has to be analysed again.** Four readers and the document reader changed,
-  and their code is part of a map's stamp: the C and C++, Go, TypeScript and Python readers
-  stamp the maps of programs in those languages, and the document reader stamps every map
-  that holds documents. A map that is not re-read is refused, with the command that
-  rebuilds it, and nothing else is lost. Time it by the original analysis: about three
+- **Almost every map has to be analysed again.** Four readers and the document reader
+  changed, and their code is part of a map's stamp: the C and C++, Go, TypeScript and Python
+  readers stamp the maps of programs in those languages, and the document reader stamps every
+  map that holds documents. Only a 0.3.1 map of nothing but Java or Rust, with no documents,
+  still opens. A map that is not re-read is refused, with the command that rebuilds it, and
+  nothing else is lost. Time it by the original analysis: about three
   hours for Unreal's `Engine/Source/Runtime`.
+- **A bookmarked dashboard address no longer opens.** The dashboard is locked to the tab
+  DunneFlow opened. Open DunneFlow again, or run `dunneflow serve` again, for a new tab.
 
 ### Fixed
 
